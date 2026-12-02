@@ -15,6 +15,8 @@ import {
   Shield,
   Layers,
   MessageSquare,
+  Activity,
+  Bot,
 } from 'lucide-react';
 
 export function AdminLayout({ children }) {
@@ -54,6 +56,8 @@ export function AdminLayout({ children }) {
     { href: '/admin/posts', label: 'Community Posts', icon: MessageSquare, role: ['ADMIN', 'MODERATOR'] },
     { href: '/admin/reports', label: 'Reports Queue', icon: Flag, role: ['ADMIN', 'MODERATOR'] },
     { href: '/admin/moderation', label: 'Audit & Moderation', icon: History, role: ['ADMIN'] },
+    { href: '/admin/monitoring', label: 'System Monitoring', icon: Activity, role: ['ADMIN'] },
+    { href: '/admin/ai-review', label: 'AI Safety & Review', icon: Bot, role: ['ADMIN'] },
     { href: '/admin/settings', label: 'System Settings', icon: Settings, role: ['ADMIN'] },
   ];
 

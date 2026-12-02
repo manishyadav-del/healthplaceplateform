@@ -1,3 +1,4 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
@@ -11,7 +12,7 @@ import {
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -65,7 +66,7 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -124,3 +125,6 @@ export async function POST(request) {
     );
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'measurements', route: '/api/journey/measurements' });
+export const POST = withMonitoring(handlePOST, { module: 'measurements', route: '/api/journey/measurements' });

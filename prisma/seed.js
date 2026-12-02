@@ -455,34 +455,50 @@ While standard lipid panels report LDL-C (the mass of cholesterol inside low-den
 
   // 10. Seed Verified Food Items Library
   console.log('Seeding Food Library...');
+  const STD_SOURCE = 'IFCT (ICMR-NIN) / USDA FoodData Central Estimate';
   const foodLibrary = [
-    { name: 'Roti (Whole Wheat Chapati)', category: 'Grains', servingUnit: '1 piece (35g)', servingSize: 1, calories: 85, protein: 3.1, carbohydrates: 17.5, fat: 0.6, fiber: 2.8, isVerified: true },
-    { name: 'Boiled Rice (Brown / White)', category: 'Grains', servingUnit: '1 bowl (150g)', servingSize: 1, calories: 195, protein: 4.3, carbohydrates: 41.2, fat: 1.2, fiber: 2.1, isVerified: true },
-    { name: 'Yellow Dal (Tadka / Moong)', category: 'Legumes', servingUnit: '1 bowl (150g)', servingSize: 1, calories: 152, protein: 9.2, carbohydrates: 20.4, fat: 3.8, fiber: 4.6, isVerified: true },
-    { name: 'Paneer (Fresh Cottage Cheese)', category: 'Dairy', servingUnit: '100g', servingSize: 1, calories: 265, protein: 18.3, carbohydrates: 3.4, fat: 20.8, fiber: 0, isVerified: true },
-    { name: 'Cow Milk (Toned)', category: 'Dairy', servingUnit: '1 cup (240ml)', servingSize: 1, calories: 146, protein: 8.0, carbohydrates: 12.0, fat: 7.8, fiber: 0, isVerified: true },
-    { name: 'Boiled Egg (Large)', category: 'Dairy & Poultry', servingUnit: '1 whole egg (50g)', servingSize: 1, calories: 78, protein: 6.3, carbohydrates: 0.6, fat: 5.3, fiber: 0, isVerified: true },
-    { name: 'Banana', category: 'Fruits', servingUnit: '1 medium (118g)', servingSize: 1, calories: 105, protein: 1.3, carbohydrates: 27.0, fat: 0.3, fiber: 3.1, isVerified: true },
-    { name: 'Apple', category: 'Fruits', servingUnit: '1 medium (182g)', servingSize: 1, calories: 95, protein: 0.5, carbohydrates: 25.1, fat: 0.3, fiber: 4.4, isVerified: true },
-    { name: 'Pomegranate (Anar)', category: 'Fruits', servingUnit: '1 bowl (150g arils)', servingSize: 1, calories: 125, protein: 2.5, carbohydrates: 28.0, fat: 1.8, fiber: 6.0, isVerified: true },
-    { name: 'Potato Sabzi (Aloo Curry)', category: 'Vegetables', servingUnit: '1 bowl (150g)', servingSize: 1, calories: 135, protein: 2.8, carbohydrates: 24.2, fat: 3.5, fiber: 3.2, isVerified: true },
-    { name: 'Mixed Dry Fruits (Almonds, Walnuts, Raisins)', category: 'Snacks & Nuts', servingUnit: '1 handful (30g)', servingSize: 1, calories: 175, protein: 4.5, carbohydrates: 12.0, fat: 13.0, fiber: 2.8, isVerified: true },
-    { name: 'Fresh Orange / Fruit Juice', category: 'Beverages', servingUnit: '1 glass (250ml)', servingSize: 1, calories: 112, protein: 1.7, carbohydrates: 25.8, fat: 0.5, fiber: 0.8, isVerified: true },
-    { name: 'Masala Chai (with Milk & Ginger)', category: 'Beverages', servingUnit: '1 cup (150ml)', servingSize: 1, calories: 75, protein: 2.5, carbohydrates: 9.0, fat: 3.2, fiber: 0, isVerified: true },
-    { name: 'Plain Curd (Dahi / Yogurt)', category: 'Dairy', servingUnit: '1 bowl (150g)', servingSize: 1, calories: 92, protein: 5.6, carbohydrates: 7.2, fat: 4.4, fiber: 0, isVerified: true },
-    { name: 'Steamed Mixed Vegetables', category: 'Vegetables', servingUnit: '1 bowl (150g)', servingSize: 1, calories: 65, protein: 2.8, carbohydrates: 12.4, fat: 0.8, fiber: 4.5, isVerified: true },
-    { name: 'Roasted Sweet Potato', category: 'Vegetables', servingUnit: '1 medium (114g)', servingSize: 1, calories: 103, protein: 2.3, carbohydrates: 23.6, fat: 0.2, fiber: 3.8, isVerified: true },
-    { name: 'Rolled Oats Porridge', category: 'Grains', servingUnit: '1 bowl (150g)', servingSize: 1, calories: 148, protein: 5.6, carbohydrates: 25.4, fat: 2.6, fiber: 4.1, isVerified: true },
-    { name: 'Raw Almonds', category: 'Snacks & Nuts', servingUnit: '1 handful (28g)', servingSize: 1, calories: 164, protein: 6.0, carbohydrates: 6.1, fat: 14.2, fiber: 3.5, isVerified: true },
-    { name: 'Grilled Chicken Breast', category: 'Poultry', servingUnit: '1 breast (120g)', servingSize: 1, calories: 198, protein: 37.2, carbohydrates: 0, fat: 4.3, fiber: 0, isVerified: true },
-    { name: 'Baked Salmon Fillet', category: 'Fish & Seafood', servingUnit: '1 fillet (150g)', servingSize: 1, calories: 280, protein: 31.0, carbohydrates: 0, fat: 16.5, fiber: 0, isVerified: true },
-    { name: 'Spinach & Cucumber Salad', category: 'Vegetables', servingUnit: '1 bowl (120g)', servingSize: 1, calories: 35, protein: 2.2, carbohydrates: 4.8, fat: 0.6, fiber: 2.4, isVerified: true },
+    { name: 'Roti (Whole Wheat Chapati)', category: 'Grains', description: 'Whole wheat unleavened flatbread (35g piece)', servingUnit: '1 piece (35g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 35, calories: 85, protein: 3.1, carbohydrates: 17.5, fat: 0.6, fiber: 2.8, source: STD_SOURCE, isVerified: true },
+    { name: 'Boiled Rice (Brown / White)', category: 'Grains', description: 'Steamed cooked rice (150g bowl)', servingUnit: '1 bowl (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 195, protein: 4.3, carbohydrates: 41.2, fat: 1.2, fiber: 2.1, source: STD_SOURCE, isVerified: true },
+    { name: 'Rolled Oats Porridge', category: 'Grains', description: 'Cooked rolled oats in water (150g bowl)', servingUnit: '1 bowl (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 148, protein: 5.6, carbohydrates: 25.4, fat: 2.6, fiber: 4.1, source: STD_SOURCE, isVerified: true },
+    { name: 'Yellow Dal (Tadka / Moong)', category: 'Pulses and legumes', description: 'Cooked yellow split lentil curry (150g bowl)', servingUnit: '1 bowl (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 152, protein: 9.2, carbohydrates: 20.4, fat: 3.8, fiber: 4.6, source: STD_SOURCE, isVerified: true },
+    { name: 'Khichdi (Moong Dal & Rice)', category: 'Indian meals', description: 'Comforting one-pot rice and lentil dish (200g bowl)', servingUnit: '1 bowl (200g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 200, calories: 235, protein: 8.5, carbohydrates: 40.0, fat: 4.2, fiber: 4.5, source: STD_SOURCE, isVerified: true },
+    { name: 'Paneer (Fresh Cottage Cheese)', category: 'Dairy products', description: 'Fresh Indian cottage cheese (100g)', servingUnit: '100g', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 100, calories: 265, protein: 18.3, carbohydrates: 3.4, fat: 20.8, fiber: 0, source: STD_SOURCE, isVerified: true },
+    { name: 'Cow Milk (Toned)', category: 'Dairy products', description: 'Toned pasteurized cow milk (240ml cup)', servingUnit: '1 cup (240ml)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 240, calories: 146, protein: 8.0, carbohydrates: 12.0, fat: 7.8, fiber: 0, source: STD_SOURCE, isVerified: true },
+    { name: 'Plain Curd (Dahi / Yogurt)', category: 'Dairy products', description: 'Homemade plain yogurt / dahi (150g bowl)', servingUnit: '1 bowl (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 92, protein: 5.6, carbohydrates: 7.2, fat: 4.4, fiber: 0, source: STD_SOURCE, isVerified: true },
+    { name: 'Boiled Egg (Large)', category: 'Eggs', description: 'Hard-boiled whole chicken egg (50g)', servingUnit: '1 whole egg (50g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 50, calories: 78, protein: 6.3, carbohydrates: 0.6, fat: 5.3, fiber: 0, source: STD_SOURCE, isVerified: true },
+    { name: 'Banana', category: 'Fruits', description: 'Fresh ripe banana (118g medium)', servingUnit: '1 medium (118g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 118, calories: 105, protein: 1.3, carbohydrates: 27.0, fat: 0.3, fiber: 3.1, source: STD_SOURCE, isVerified: true },
+    { name: 'Apple', category: 'Fruits', description: 'Fresh whole apple with skin (182g medium)', servingUnit: '1 medium (182g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 182, calories: 95, protein: 0.5, carbohydrates: 25.1, fat: 0.3, fiber: 4.4, source: STD_SOURCE, isVerified: true },
+    { name: 'Pomegranate (Anar)', category: 'Fruits', description: 'Fresh pomegranate arils (150g bowl)', servingUnit: '1 bowl (150g arils)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 125, protein: 2.5, carbohydrates: 28.0, fat: 1.8, fiber: 6.0, source: STD_SOURCE, isVerified: true },
+    { name: 'Steamed Mixed Vegetables', category: 'Vegetables', description: 'Carrot, beans, peas, cauliflower medley (150g)', servingUnit: '1 bowl (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 65, protein: 2.8, carbohydrates: 12.4, fat: 0.8, fiber: 4.5, source: STD_SOURCE, isVerified: true },
+    { name: 'Lauki (Bottle Gourd Sabzi)', category: 'Vegetables', description: 'Lightly cooked bottle gourd curry (150g bowl)', servingUnit: '1 bowl (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 58, protein: 1.6, carbohydrates: 8.5, fat: 2.0, fiber: 2.8, source: STD_SOURCE, isVerified: true },
+    { name: 'Potato Sabzi (Aloo Curry)', category: 'Vegetables', description: 'Spiced boiled potato curry (150g bowl)', servingUnit: '1 bowl (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 135, protein: 2.8, carbohydrates: 24.2, fat: 3.5, fiber: 3.2, source: STD_SOURCE, isVerified: true },
+    { name: 'Roasted Sweet Potato', category: 'Vegetables', description: 'Oven-roasted sweet potato / shakarkandi (114g)', servingUnit: '1 medium (114g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 114, calories: 103, protein: 2.3, carbohydrates: 23.6, fat: 0.2, fiber: 3.8, source: STD_SOURCE, isVerified: true },
+    { name: 'Spinach & Cucumber Salad', category: 'Vegetables', description: 'Fresh greens and cucumber bowl (120g)', servingUnit: '1 bowl (120g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 120, calories: 35, protein: 2.2, carbohydrates: 4.8, fat: 0.6, fiber: 2.4, source: STD_SOURCE, isVerified: true },
+    { name: 'Raw Almonds', category: 'Nuts and seeds', description: 'Whole raw almonds (28g handful)', servingUnit: '1 handful (28g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 28, calories: 164, protein: 6.0, carbohydrates: 6.1, fat: 14.2, fiber: 3.5, source: STD_SOURCE, isVerified: true },
+    { name: 'Roasted Peanuts (Moongphali)', category: 'Nuts and seeds', description: 'Dry roasted unsalted peanuts (30g handful)', servingUnit: '1 handful (30g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 30, calories: 170, protein: 7.7, carbohydrates: 4.8, fat: 14.8, fiber: 2.5, source: STD_SOURCE, isVerified: true },
+    { name: 'Mixed Dry Fruits (Almonds, Walnuts, Raisins)', category: 'Snacks', description: 'Assorted trail mix of nuts and raisins (30g)', servingUnit: '1 handful (30g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 30, calories: 175, protein: 4.5, carbohydrates: 12.0, fat: 13.0, fiber: 2.8, source: STD_SOURCE, isVerified: true },
+    { name: 'Fresh Orange / Fruit Juice', category: 'Beverages', description: 'Freshly pressed citrus juice (250ml glass)', servingUnit: '1 glass (250ml)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 250, calories: 112, protein: 1.7, carbohydrates: 25.8, fat: 0.5, fiber: 0.8, source: STD_SOURCE, isVerified: true },
+    { name: 'Masala Chai (with Milk & Ginger)', category: 'Beverages', description: 'Spiced Indian milk tea (150ml cup)', servingUnit: '1 cup (150ml)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 75, protein: 2.5, carbohydrates: 9.0, fat: 3.2, fiber: 0, source: STD_SOURCE, isVerified: true },
+    { name: 'Grilled Chicken Breast', category: 'Indian meals', description: 'Lean grilled chicken breast (120g)', servingUnit: '1 breast (120g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 120, calories: 198, protein: 37.2, carbohydrates: 0, fat: 4.3, fiber: 0, source: STD_SOURCE, isVerified: true },
+    { name: 'Baked Salmon Fillet', category: 'Indian meals', description: 'Oven-baked salmon fillet (150g)', servingUnit: '1 fillet (150g)', servingSize: 1, referenceQuantity: 1, referenceUnit: 'serving', servingWeightGrams: 150, calories: 280, protein: 31.0, carbohydrates: 0, fat: 16.5, fiber: 0, source: STD_SOURCE, isVerified: true },
   ];
 
   for (const food of foodLibrary) {
     const existing = await prisma.foodItem.findFirst({ where: { name: food.name, userId: null } });
     if (!existing) {
       await prisma.foodItem.create({ data: food });
+    } else {
+      await prisma.foodItem.update({
+        where: { id: existing.id },
+        data: {
+          category: food.category,
+          description: food.description,
+          referenceQuantity: food.referenceQuantity,
+          referenceUnit: food.referenceUnit,
+          servingWeightGrams: food.servingWeightGrams,
+          source: food.source,
+        },
+      });
     }
   }
 

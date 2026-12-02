@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { HealthTrackingTabs } from '@/components/tracking/HealthTrackingTabs';
 import {
   Activity,
   Plus,
@@ -165,6 +166,7 @@ export default function SymptomsTrackerPage() {
 
   return (
     <DashboardLayout>
+      <HealthTrackingTabs />
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

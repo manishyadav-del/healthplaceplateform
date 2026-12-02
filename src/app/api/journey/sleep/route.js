@@ -1,137 +1,121 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
-import { sleepRecordSchema } from '@/lib/validations';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { sleepRecordSchema, sleepQuerySchema } from '@/lib/validations';
+import {
+  normalizeSleepPayload,
+  checkSleepOverlap,
+  formatSleepRecord,
+  getSleepData,
+} from '@/lib/services/sleep';
 
-export async function GET(request) {
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-    const { searchParams } = new URL(request.url);
-    const range = searchParams.get('range') || '7d'; // 7d or 30d
-    const from = searchParams.get('from');
-    const to = searchParams.get('to');
-
-    const where = {
-      userId: user.id, // Strict ownership isolation
-    };
-
-    if (from || to) {
-      where.date = {};
-      if (from) where.date.gte = new Date(from);
-      if (to) where.date.lte = new Date(to);
-    } else {
-      const daysCount = range === '30d' ? 30 : 7;
-      const historyStart = new Date();
-      historyStart.setDate(historyStart.getDate() - (daysCount - 1));
-      historyStart.setHours(0, 0, 0, 0);
-      where.date = { gte: historyStart };
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
     }
 
-    const records = await prisma.sleepRecord.findMany({
-      where,
-      orderBy: { date: 'desc' },
+    const rl = checkRateLimit(`sleep:get:${user.id}`, 120, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
+
+    const { searchParams } = new URL(request.url);
+    const parsedQuery = sleepQuerySchema.safeParse({
+      startDate: searchParams.get('startDate') || undefined,
+      endDate: searchParams.get('endDate') || undefined,
+      from: searchParams.get('from') || undefined,
+      to: searchParams.get('to') || undefined,
+      recordType: searchParams.get('recordType') || undefined,
+      page: searchParams.get('page') || undefined,
+      limit: searchParams.get('limit') || undefined,
+      sortOrder: searchParams.get('sortOrder') || undefined,
+      range: searchParams.get('range') || undefined,
+      timezone: searchParams.get('timezone') || undefined,
     });
 
-    // Compute metrics
-    const totalMinutes = records.reduce((sum, r) => sum + r.durationMinutes, 0);
-    const averageMinutes = records.length > 0 ? Math.round(totalMinutes / records.length) : 0;
-    const averageHours = (averageMinutes / 60).toFixed(1);
-
-    const qualityCounts = {
-      EXCELLENT: 0,
-      GOOD: 0,
-      AVERAGE: 0,
-      POOR: 0,
-      VERY_POOR: 0,
-    };
-
-    records.forEach((r) => {
-      if (qualityCounts[r.quality] !== undefined) {
-        qualityCounts[r.quality]++;
-      }
-    });
-
-    return NextResponse.json(
-      {
-        records,
-        averageMinutes,
-        averageHours,
-        totalLogs: records.length,
-        qualityCounts,
-      },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
-  } catch (error) {
-    console.error('Fetch sleep error:', error);
-    return NextResponse.json({ error: 'Failed to retrieve sleep records' }, { status: 500 });
-  }
-}
-
-export async function POST(request) {
-  try {
-    const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-    const body = await request.json();
-    const parsed = sleepRecordSchema.safeParse(body);
-
-    if (!parsed.success) {
+    if (!parsedQuery.success) {
       return NextResponse.json(
-        { error: parsed.error.errors[0]?.message || 'Invalid sleep data' },
-        { status: 400 }
+        { error: parsedQuery.error.errors[0]?.message || 'Invalid query parameters' },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const { bedtime, wakeTime, quality, nightAwakenings, isNap, date, notes } = parsed.data;
+    const data = await getSleepData(user.id, parsedQuery.data);
+    return NextResponse.json(data, { headers: NO_STORE_HEADERS });
+  } catch (error) {
+    console.error('Fetch sleep error:', error?.code || error?.message || 'Unexpected error');
+    return NextResponse.json(
+      { error: 'Failed to retrieve sleep records' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}
 
-    const start = new Date(bedtime);
-    let end = new Date(wakeTime);
-
-    // Calculate sleep duration, handling midnight crossing
-    let diffMs = end.getTime() - start.getTime();
-    if (diffMs < 0) {
-      // If wake time is earlier than bedtime on the clock, wake up was next day
-      end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
-      diffMs = end.getTime() - start.getTime();
+async function handlePOST(request) {
+  try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
     }
 
-    const durationMinutes = Math.round(diffMs / (1000 * 60));
+    const rl = checkRateLimit(`sleep:post:${user.id}`, 60, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
 
-    // Prevent overlapping sleep entries for the same user
-    const overlap = await prisma.sleepRecord.findFirst({
-      where: {
-        userId: user.id,
-        bedtime: { lt: end },
-        wakeTime: { gt: start },
-      },
-    });
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400, headers: NO_STORE_HEADERS });
+    }
 
+    if (body && typeof body === 'object') {
+      delete body.userId;
+      delete body.id;
+    }
+
+    const parsed = sleepRecordSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.errors[0]?.message || 'Invalid sleep data' },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    let normalized;
+    try {
+      normalized = normalizeSleepPayload(parsed.data);
+    } catch (calcErr) {
+      return NextResponse.json({ error: calcErr.message }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+
+    const overlap = await checkSleepOverlap(user.id, normalized.bedtime, normalized.wakeTime);
     if (overlap) {
       return NextResponse.json(
         { error: 'A sleep record already exists that overlaps with this time period' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     const record = await prisma.sleepRecord.create({
       data: {
         userId: user.id,
-        bedtime: start,
-        wakeTime: end,
-        durationMinutes,
-        quality,
-        nightAwakenings: Number(nightAwakenings) || 0,
-        isNap: Boolean(isNap),
-        date: new Date(date),
-        notes: notes || null,
+        ...normalized,
       },
     });
 
-    return NextResponse.json({ record }, { status: 201 });
+    return NextResponse.json({ record: formatSleepRecord(record) }, { status: 201, headers: NO_STORE_HEADERS });
   } catch (error) {
-    console.error('Create sleep record error:', error);
-    return NextResponse.json({ error: 'Failed to record sleep session' }, { status: 500 });
+    console.error('Create sleep record error:', error?.code || error?.message || 'Unexpected error');
+    return NextResponse.json(
+      { error: 'Failed to record sleep session' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'sleep', route: '/api/journey/sleep' });
+export const POST = withMonitoring(handlePOST, { module: 'sleep', route: '/api/journey/sleep' });

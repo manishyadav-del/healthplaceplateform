@@ -1,9 +1,10 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
 import { symptomSchema } from '@/lib/validations';
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -48,7 +49,7 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -106,3 +107,6 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Failed to log symptom' }, { status: 500 });
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'symptoms', route: '/api/journey/symptoms' });
+export const POST = withMonitoring(handlePOST, { module: 'symptoms', route: '/api/journey/symptoms' });

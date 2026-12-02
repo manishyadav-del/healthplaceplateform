@@ -1,147 +1,138 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
-import { waterIntakeSchema, hydrationGoalSchema } from '@/lib/validations';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { waterIntakeSchema, waterQuerySchema, hydrationGoalSchema } from '@/lib/validations';
+import { getHydrationData } from '@/lib/services/hydration';
 
-export async function GET(request) {
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-    const { searchParams } = new URL(request.url);
-    const dateStr = searchParams.get('date');
-    const range = searchParams.get('range') || '7d'; // 7d or 30d
-
-    const targetDate = dateStr ? new Date(dateStr) : new Date();
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
-
-    // Fetch user's hydration goal
-    const goal = await prisma.hydrationGoal.findUnique({
-      where: { userId: user.id },
-    });
-
-    // Today's entries
-    const todayEntries = await prisma.waterIntake.findMany({
-      where: {
-        userId: user.id,
-        date: { gte: startOfDay, lte: endOfDay },
-      },
-      orderBy: { date: 'desc' },
-    });
-
-    const todayTotal = todayEntries.reduce((sum, item) => sum + item.amountMl, 0);
-
-    // Fetch range history (e.g. 7 days or 30 days)
-    const daysCount = range === '30d' ? 30 : 7;
-    const historyStart = new Date(startOfDay);
-    historyStart.setDate(historyStart.getDate() - (daysCount - 1));
-
-    const rangeEntries = await prisma.waterIntake.findMany({
-      where: {
-        userId: user.id,
-        date: { gte: historyStart, lte: endOfDay },
-      },
-      orderBy: { date: 'asc' },
-    });
-
-    const dayMap = {};
-    for (let i = 0; i < daysCount; i++) {
-      const d = new Date(historyStart);
-      d.setDate(d.getDate() + i);
-      const key = d.toISOString().split('T')[0];
-      dayMap[key] = {
-        date: key,
-        displayDate: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
-        totalMl: 0,
-      };
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
     }
 
-    rangeEntries.forEach((entry) => {
-      const key = new Date(entry.date).toISOString().split('T')[0];
-      if (dayMap[key]) {
-        dayMap[key].totalMl += entry.amountMl;
-      }
+    const rl = checkRateLimit(`water:get:${user.id}`, 120, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
+
+    const { searchParams } = new URL(request.url);
+    const parsedQuery = waterQuerySchema.safeParse({
+      date: searchParams.get('date') || undefined,
+      startDate: searchParams.get('startDate') || undefined,
+      endDate: searchParams.get('endDate') || undefined,
+      from: searchParams.get('from') || undefined,
+      to: searchParams.get('to') || undefined,
+      beverageType: searchParams.get('beverageType') || undefined,
+      page: searchParams.get('page') || undefined,
+      limit: searchParams.get('limit') || undefined,
+      sortOrder: searchParams.get('sortOrder') || undefined,
+      range: searchParams.get('range') || undefined,
+      timezone: searchParams.get('timezone') || undefined,
     });
 
-    const history = Object.values(dayMap);
+    if (!parsedQuery.success) {
+      return NextResponse.json(
+        { error: parsedQuery.error.errors[0]?.message || 'Invalid query parameters' },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
 
-    return NextResponse.json(
-      {
-        date: targetDate.toISOString().split('T')[0],
-        todayTotal,
-        todayEntries,
-        goal: goal || { dailyTargetMl: 2000, isDisabled: false, notes: null },
-        history,
-      },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
+    const data = await getHydrationData(user.id, parsedQuery.data);
+    return NextResponse.json(data, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    console.error('Fetch water error:', error);
-    return NextResponse.json({ error: 'Failed to retrieve hydration records' }, { status: 500 });
+    console.error('Fetch water error:', error?.code || error?.message || 'Unexpected error');
+    return NextResponse.json(
+      { error: 'Failed to retrieve hydration records' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
+    }
 
-    const body = await request.json();
+    const rl = checkRateLimit(`water:post:${user.id}`, 60, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
 
-    // Check if updating hydration goal
-    if (body.action === 'SET_GOAL') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+
+    if (body && typeof body === 'object') {
+      delete body.userId;
+      delete body.id;
+    }
+
+    // Support legacy action=SET_GOAL from older callers
+    if (body?.action === 'SET_GOAL') {
       const parsed = hydrationGoalSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json(
           { error: parsed.error.errors[0]?.message || 'Invalid goal data' },
-          { status: 400 }
+          { status: 400, headers: NO_STORE_HEADERS }
         );
       }
-      const { dailyTargetMl, isDisabled, notes } = parsed.data;
+      const { dailyTargetMl, isDisabled, effectiveFrom, notes } = parsed.data;
+      const effDate = effectiveFrom ? new Date(effectiveFrom) : new Date();
       const goal = await prisma.hydrationGoal.upsert({
         where: { userId: user.id },
         update: {
           dailyTargetMl: Number(dailyTargetMl),
           isDisabled: Boolean(isDisabled),
+          effectiveFrom: effDate,
           notes: notes || null,
         },
         create: {
           userId: user.id,
           dailyTargetMl: Number(dailyTargetMl) || 2000,
           isDisabled: Boolean(isDisabled),
+          effectiveFrom: effDate,
           notes: notes || null,
         },
       });
-      return NextResponse.json({ goal });
+      return NextResponse.json({ goal }, { headers: NO_STORE_HEADERS });
     }
 
-    // Otherwise log water intake
     const parsed = waterIntakeSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.errors[0]?.message || 'Invalid water intake data' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const { amountMl, beverageType, date, notes } = parsed.data;
+    const { amountMl, beverageType, date, consumedAt, notes } = parsed.data;
+    const timestamp = new Date(consumedAt || date);
 
     const entry = await prisma.waterIntake.create({
       data: {
         userId: user.id,
         amountMl: Number(amountMl),
         beverageType: beverageType || 'WATER',
-        date: new Date(date),
+        date: timestamp,
         notes: notes || null,
       },
     });
 
-    return NextResponse.json({ entry }, { status: 201 });
+    return NextResponse.json({ entry }, { status: 201, headers: NO_STORE_HEADERS });
   } catch (error) {
-    console.error('Log water error:', error);
-    return NextResponse.json({ error: 'Failed to log water intake' }, { status: 500 });
+    console.error('Log water error:', error?.code || error?.message || 'Unexpected error');
+    return NextResponse.json(
+      { error: 'Failed to log water intake' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'hydration', route: '/api/journey/water' });
+export const POST = withMonitoring(handlePOST, { module: 'hydration', route: '/api/journey/water' });

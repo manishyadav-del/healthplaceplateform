@@ -1,3 +1,4 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser, hasRole } from '@/lib/auth';
@@ -5,11 +6,13 @@ import { communitySchema } from '@/lib/validations';
 import { slugify } from '@/lib/utils';
 import { logAuditEvent } from '@/lib/audit';
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('q');
+    const category = searchParams.get('category');
+    const sort = searchParams.get('sort') || 'az';
     const myCommunitiesOnly = searchParams.get('my') === 'true';
 
     const where = {};
@@ -21,15 +24,24 @@ export async function GET(request) {
       ];
     }
 
+    if (category && category !== 'ALL') {
+      where.category = { equals: category, mode: 'insensitive' };
+    }
+
     if (myCommunitiesOnly && user) {
       where.members = {
         some: { userId: user.id },
       };
     }
 
+    let orderBy = { name: 'asc' };
+    if (sort === 'recent') {
+      orderBy = { updatedAt: 'desc' };
+    }
+
     const communities = await prisma.community.findMany({
       where,
-      orderBy: { name: 'asc' },
+      orderBy,
       include: {
         _count: {
           select: { members: true, posts: true },
@@ -43,12 +55,45 @@ export async function GET(request) {
       },
     });
 
-    const formatted = communities.map((c) => ({
-      ...c,
-      isMember: user ? c.members?.length > 0 : false,
-      memberRole: user && c.members?.length > 0 ? c.members[0].role : null,
-      members: undefined, // cleanup
-    }));
+    let selectedTopics = [];
+    if (sort === 'recommended' && user) {
+      // Uses ONLY explicitly selected interests, never private health records
+      const pref = await prisma.userCommunityPreference.findUnique({
+        where: { userId: user.id },
+        select: { selectedTopics: true },
+      });
+      try {
+        selectedTopics = JSON.parse(pref?.selectedTopics || '[]').map((t) => t.toLowerCase());
+      } catch {
+        selectedTopics = [];
+      }
+    }
+
+    let formatted = communities.map((c) => {
+      const engagementScore = (c._count?.members || 0) * 2 + (c._count?.posts || 0);
+      const matchesTopic =
+        selectedTopics.length > 0 &&
+        selectedTopics.some(
+          (t) =>
+            c.category.toLowerCase().includes(t) ||
+            c.name.toLowerCase().includes(t) ||
+            c.description.toLowerCase().includes(t)
+        );
+      return {
+        ...c,
+        engagementScore,
+        isRecommended: matchesTopic,
+        isMember: user ? c.members?.length > 0 : false,
+        memberRole: user && c.members?.length > 0 ? c.members[0].role : null,
+        members: undefined,
+      };
+    });
+
+    if (sort === 'popular') {
+      formatted = formatted.sort((a, b) => b.engagementScore - a.engagementScore);
+    } else if (sort === 'recommended') {
+      formatted = formatted.sort((a, b) => Number(b.isRecommended) - Number(a.isRecommended));
+    }
 
     return NextResponse.json({ communities: formatted });
   } catch (error) {
@@ -57,7 +102,7 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -113,3 +158,6 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Failed to create community' }, { status: 500 });
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'communities', route: '/api/communities' });
+export const POST = withMonitoring(handlePOST, { module: 'communities', route: '/api/communities' });

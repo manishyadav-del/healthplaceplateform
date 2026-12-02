@@ -1,19 +1,37 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 import { getUserMeasurementSummary } from '@/lib/services/measurements';
+import { calculateGoalProgress, roundNutrient } from '@/lib/nutritionCalc';
+import { summarizeHydrationEntries, formatDateKeyInTimezone } from '@/lib/hydrationCalc';
+import { calculateSleepGoalProgress } from '@/lib/sleepCalc';
+import { getDashboardRecentActivity } from '@/lib/services/dashboard';
 
-export async function GET(request) {
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
     }
+
+    const rl = checkRateLimit(`dashboard:overview:${user.id}`, 120, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
+
+    const { searchParams } = new URL(request.url);
+    const timeZone = searchParams.get('timezone') || 'UTC';
+    const todayKey = formatDateKeyInTimezone(new Date(), timeZone);
 
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     const todayEnd = new Date();
     todayEnd.setHours(23, 59, 59, 999);
+
+    const waterWindowStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const waterWindowEnd = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     // 1. User Profile & Health Journey Info
     const profile = await prisma.profile.findUnique({
@@ -55,18 +73,24 @@ export async function GET(request) {
       take: 3,
     });
 
-    // 6. Today's Water Intake & Goal
-    const todayWaterEntries = await prisma.waterIntake.findMany({
-      where: {
-        userId: user.id,
-        date: { gte: todayStart, lte: todayEnd },
-      },
-    });
-    const todayWaterMl = todayWaterEntries.reduce((sum, item) => sum + item.amountMl, 0);
+    // 6. Today's Water Intake & Goal (Plain water vs other beverages, timezone-aware)
+    const [waterWindowEntries, hydrationGoal] = await Promise.all([
+      prisma.waterIntake.findMany({
+        where: {
+          userId: user.id,
+          date: { gte: waterWindowStart, lte: waterWindowEnd },
+        },
+        orderBy: { date: 'desc' },
+      }),
+      prisma.hydrationGoal.findUnique({
+        where: { userId: user.id },
+      }),
+    ]);
 
-    const hydrationGoal = await prisma.hydrationGoal.findUnique({
-      where: { userId: user.id },
-    });
+    const todayWaterEntries = waterWindowEntries.filter(
+      (item) => formatDateKeyInTimezone(item.date, timeZone) === todayKey
+    );
+    const waterSummary = summarizeHydrationEntries(todayWaterEntries, hydrationGoal);
 
     // 7. Today's Nutrition Intake & Goal
     const todayNutritionEntries = await prisma.nutritionEntry.findMany({
@@ -74,22 +98,43 @@ export async function GET(request) {
         userId: user.id,
         date: { gte: todayStart, lte: todayEnd },
       },
+      orderBy: { date: 'desc' },
     });
 
-    const todayCalories = todayNutritionEntries.reduce((sum, item) => sum + item.calories, 0);
-    const todayProtein = Math.round(todayNutritionEntries.reduce((sum, item) => sum + item.protein, 0) * 10) / 10;
-    const todayCarbs = Math.round(todayNutritionEntries.reduce((sum, item) => sum + item.carbohydrates, 0) * 10) / 10;
-    const todayFat = Math.round(todayNutritionEntries.reduce((sum, item) => sum + item.fat, 0) * 10) / 10;
+    const todayCalories = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.calories, 0), 1);
+    const todayProtein = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.protein, 0), 1);
+    const todayCarbs = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.carbohydrates, 0), 1);
+    const todayFat = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.fat, 0), 1);
+    const todayFiber = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.fiber, 0), 1);
 
     const nutritionGoal = await prisma.nutritionGoal.findUnique({
       where: { userId: user.id },
     });
+    const goalCalories = nutritionGoal?.calorieTarget ?? 2000;
+    const goalProtein = nutritionGoal?.proteinTarget ?? 60;
+    const goalCarbs = nutritionGoal?.carbTarget ?? 250;
+    const goalFat = nutritionGoal?.fatTarget ?? 60;
+    const goalFiber = nutritionGoal?.fiberTarget ?? 30;
 
-    // 8. Latest Sleep Record
-    const latestSleep = await prisma.sleepRecord.findFirst({
-      where: { userId: user.id },
-      orderBy: { date: 'desc' },
-    });
+    // 8. Recent Sleep Records & Goal
+    const [recentSleepRecords, sleepGoal] = await Promise.all([
+      prisma.sleepRecord.findMany({
+        where: { userId: user.id },
+        orderBy: { bedtime: 'desc' },
+        take: 7,
+      }),
+      prisma.sleepGoal.findUnique({
+        where: { userId: user.id },
+      }),
+    ]);
+    const latestSleep = recentSleepRecords[0] || null;
+    const sleepGoalMinutes = sleepGoal?.targetMinutes ?? 480;
+    const avgSleepMinutes =
+      recentSleepRecords.length > 0
+        ? Math.round(
+            recentSleepRecords.reduce((sum, r) => sum + r.durationMinutes, 0) / recentSleepRecords.length
+          )
+        : 0;
 
     // 9. Active Wellness Goals
     const activeGoals = await prisma.healthGoal.findMany({
@@ -103,12 +148,15 @@ export async function GET(request) {
       where: { userId: user.id, isRead: false },
     });
 
-    // 11. Recent Health Documents
-    const recentDocuments = await prisma.healthDocument.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: 'desc' },
-      take: 3,
-    });
+    // 11. Recent Health Documents & Unified Recent Activity
+    const [recentDocuments, recentActivityData] = await Promise.all([
+      prisma.healthDocument.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+      }),
+      getDashboardRecentActivity(user.id, { type: 'ALL', page: 1, limit: 8 }),
+    ]);
 
     return NextResponse.json(
       {
@@ -155,25 +203,60 @@ export async function GET(request) {
               }
             : null,
           water: {
-            todayMl: todayWaterMl,
-            goalMl: hydrationGoal?.dailyTargetMl || 2000,
-            isDisabled: hydrationGoal?.isDisabled || false,
+            todayMl: waterSummary.plainWaterMl,
+            todayPlainWaterMl: waterSummary.plainWaterMl,
+            todayOtherBeverageMl: waterSummary.otherBeverageMl,
+            goalMl: waterSummary.dailyTargetMl,
+            remainingMl: waterSummary.remainingMl,
+            progressPercentage: waterSummary.progressPercentage,
+            entriesCount: waterSummary.recordsCount,
+            isDisabled: waterSummary.isDisabled,
+            recentEntries: todayWaterEntries.slice(0, 5),
           },
           nutrition: {
             todayCalories,
             todayProtein,
             todayCarbs,
             todayFat,
-            goalCalories: nutritionGoal?.calorieTarget || 2000,
-            goalProtein: nutritionGoal?.proteinTarget || 60,
+            todayFiber,
+            goalCalories,
+            goalProtein,
+            goalCarbs,
+            goalFat,
+            goalFiber,
+            entriesCount: todayNutritionEntries.length,
+            goalProgress: {
+              calories: calculateGoalProgress(todayCalories, goalCalories),
+              protein: calculateGoalProgress(todayProtein, goalProtein),
+              carbs: calculateGoalProgress(todayCarbs, goalCarbs),
+              fat: calculateGoalProgress(todayFat, goalFat),
+              fiber: calculateGoalProgress(todayFiber, goalFiber),
+            },
+            recentEntries: todayNutritionEntries.slice(0, 5),
           },
           sleep: latestSleep
             ? {
                 durationHours: (latestSleep.durationMinutes / 60).toFixed(1),
+                durationMinutes: latestSleep.durationMinutes,
                 quality: latestSleep.quality,
                 date: latestSleep.date,
+                averageMinutes: avgSleepMinutes,
+                averageHours: (avgSleepMinutes / 60).toFixed(1),
+                goalMinutes: sleepGoalMinutes,
+                goalProgress: calculateSleepGoalProgress(latestSleep.durationMinutes, sleepGoalMinutes),
+                recentSessions: recentSleepRecords.slice(0, 3),
               }
-            : null,
+            : {
+                durationHours: null,
+                durationMinutes: null,
+                quality: null,
+                date: null,
+                averageMinutes: 0,
+                averageHours: '0.0',
+                goalMinutes: sleepGoalMinutes,
+                goalProgress: null,
+                recentSessions: [],
+              },
           symptomsCount: recentSymptoms.length,
           activeMedicinesCount: activeMedicines.length,
           upcomingAppointmentsCount: upcomingAppointments.length,
@@ -186,11 +269,69 @@ export async function GET(request) {
         activeGoals,
         recentDocuments,
         measurementSummary,
+        // Phase 6 structured top-level summary objects
+        measurements: measurementSummary.byType,
+        nutrition: {
+          todayCalories,
+          todayProtein,
+          todayCarbs,
+          todayFat,
+          todayFiber,
+          goalCalories,
+          goalProtein,
+          goalCarbs,
+          goalFat,
+          goalFiber,
+          entriesCount: todayNutritionEntries.length,
+          goalProgress: {
+            calories: calculateGoalProgress(todayCalories, goalCalories),
+            protein: calculateGoalProgress(todayProtein, goalProtein),
+            carbs: calculateGoalProgress(todayCarbs, goalCarbs),
+            fat: calculateGoalProgress(todayFat, goalFat),
+            fiber: calculateGoalProgress(todayFiber, goalFiber),
+          },
+          recentEntries: todayNutritionEntries.slice(0, 5),
+        },
+        hydration: {
+          todayPlainWaterMl: waterSummary.plainWaterMl,
+          todayOtherBeverageMl: waterSummary.otherBeverageMl,
+          goalMl: waterSummary.dailyTargetMl,
+          remainingMl: waterSummary.remainingMl,
+          progressPercentage: waterSummary.progressPercentage,
+          entriesCount: waterSummary.recordsCount,
+          isDisabled: waterSummary.isDisabled,
+          recentEntries: todayWaterEntries.slice(0, 5),
+        },
+        sleep: latestSleep
+          ? {
+              durationHours: (latestSleep.durationMinutes / 60).toFixed(1),
+              durationMinutes: latestSleep.durationMinutes,
+              quality: latestSleep.quality,
+              date: latestSleep.date,
+              averageMinutes: avgSleepMinutes,
+              averageHours: (avgSleepMinutes / 60).toFixed(1),
+              goalMinutes: sleepGoalMinutes,
+              goalProgress: calculateSleepGoalProgress(latestSleep.durationMinutes, sleepGoalMinutes),
+              recentSessions: recentSleepRecords.slice(0, 3),
+            }
+          : null,
+        goals: {
+          nutrition: nutritionGoal || null,
+          hydration: hydrationGoal || null,
+          sleep: sleepGoal || null,
+          wellnessGoals: activeGoals,
+        },
+        recentActivity: recentActivityData.items,
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: NO_STORE_HEADERS }
     );
   } catch (error) {
-    console.error('Dashboard overview error:', error);
-    return NextResponse.json({ error: 'Failed to retrieve dashboard overview' }, { status: 500 });
+    console.error('Dashboard overview error:', error?.code || error?.message || 'Unexpected error');
+    return NextResponse.json(
+      { error: 'Failed to retrieve dashboard overview' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'dashboard', route: '/api/dashboard/overview' });

@@ -3,13 +3,12 @@ import { cn } from '@/lib/utils';
 
 export function Badge({ children, variant = 'default', className }) {
   const variants = {
-    default: 'bg-slate-100 text-slate-700 border-slate-200',
-    primary: 'bg-teal-50 text-teal-700 border-teal-200',
-    care: 'bg-blue-50 text-blue-700 border-blue-200',
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-700 border-amber-200',
-    danger: 'bg-rose-50 text-rose-700 border-rose-200',
-    critical: 'bg-red-100 text-red-800 border-red-300 font-semibold',
+    default: 'bg-[#F7F9F7] text-[#718078] border-[#E5ECE7]',
+    primary: 'bg-[#E8F5E9] text-[#124B35] border-[#C5E1C8]',
+    success: 'bg-[#E8F5E9] text-[#1D7650] border-[#B7DFBC]',
+    warning: 'bg-[#FEF6E8] text-[#9A6311] border-[#F6D8A8]',
+    danger: 'bg-[#FDECEC] text-[#A9322F] border-[#F3BABA]',
+    critical: 'bg-[#D9534F] text-white border-[#D9534F] font-semibold',
   };
 
   return (
@@ -32,21 +31,20 @@ export function SeverityBadge({ severity }) {
     SEVERE: { variant: 'danger', label: 'Severe' },
     CRITICAL: { variant: 'critical', label: 'Critical' },
   };
-
   const item = map[severity] || { variant: 'default', label: severity };
-
   return <Badge variant={item.variant}>{item.label}</Badge>;
 }
 
 export function StatusBadge({ status }) {
   const map = {
-    SCHEDULED: { variant: 'care', label: 'Scheduled' },
+    SCHEDULED: { variant: 'primary', label: 'Scheduled' },
     COMPLETED: { variant: 'success', label: 'Completed' },
     CANCELLED: { variant: 'default', label: 'Cancelled' },
     FOLLOW_UP_REQUIRED: { variant: 'warning', label: 'Follow-up Req.' },
+    ACTIVE: { variant: 'warning', label: 'Active' },
+    IMPROVING: { variant: 'primary', label: 'Improving' },
+    RESOLVED: { variant: 'success', label: 'Resolved' },
   };
-
   const item = map[status] || { variant: 'default', label: status };
-
   return <Badge variant={item.variant}>{item.label}</Badge>;
 }

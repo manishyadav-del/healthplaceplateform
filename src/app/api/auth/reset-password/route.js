@@ -1,8 +1,10 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 import { z } from 'zod';
 import { logAuditEvent } from '@/lib/audit';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
 const resetPasswordSchema = z.object({
   token: z.string().min(1, 'Reset token is required'),
@@ -13,8 +15,12 @@ const resetPasswordSchema = z.object({
     .regex(/[0-9]/, 'Password must contain at least one number'),
 });
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+    const rl = checkRateLimit(`auth:reset:${ip}`, 10, 15 * 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
+
     const body = await request.json();
     const parsed = resetPasswordSchema.safeParse(body);
 
@@ -80,3 +86,5 @@ export async function POST(request) {
     );
   }
 }
+
+export const POST = withMonitoring(handlePOST, { module: 'auth', route: '/api/auth/reset-password' });

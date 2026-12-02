@@ -27,6 +27,40 @@ class PrivateVaultStorageProvider {
     }
   }
 
+  verifyFileSignature(buffer, mimeType) {
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) return false;
+    if (mimeType === 'application/pdf') {
+      return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+    }
+    if (mimeType === 'image/png') {
+      return (
+        buffer.length >= 8 &&
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47
+      );
+    }
+    if (mimeType === 'image/jpeg') {
+      return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    }
+    if (mimeType === 'image/webp') {
+      return (
+        buffer.length >= 12 &&
+        buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    }
+    if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+      return buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b;
+    }
+    if (mimeType === 'text/plain') {
+      // Reject binary null bytes in plain text uploads
+      return !buffer.includes(0x00);
+    }
+    return false;
+  }
+
   async saveFile(buffer, originalFilename, mimeType) {
     if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
       throw new Error(`File type ${mimeType} is not supported. Please upload PDF, PNG, JPG, or DOCX.`);
@@ -34,6 +68,10 @@ class PrivateVaultStorageProvider {
 
     if (buffer.length > MAX_SIZE_BYTES) {
       throw new Error('File exceeds the 10MB size limit.');
+    }
+
+    if (!this.verifyFileSignature(buffer, mimeType)) {
+      throw new Error('File content does not match the declared file type.');
     }
 
     await this.ensureDir();

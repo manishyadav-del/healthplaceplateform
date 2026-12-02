@@ -2,321 +2,506 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Activity,
-  Heart,
-  BookOpen,
-  Users,
-  ShieldCheck,
-  ArrowRight,
-  Lock,
-  Calendar,
-  Pill,
-  Sparkles,
-  CheckCircle2,
-  Search,
-  MessageSquare,
-} from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
-import { Card, CardContent } from '@/components/ui/Card';
+import {
+  Heart,
+  ShieldCheck,
+  Lock,
+  ArrowRight,
+  ChevronRight,
+  BarChart3,
+  Pill,
+  Calendar,
+  BookMarked,
+  FileText,
+  BookOpen,
+  Users,
+  Download,
+  Scale,
+  HeartPulse,
+  Moon,
+  Droplets,
+  Apple,
+  Activity,
+  Leaf,
+  Star,
+} from 'lucide-react';
+
+const PREVIEW_CARDS = [
+  {
+    key: 'weight',
+    title: 'Weight',
+    sampleValue: '70 kg',
+    sampleNote: 'Sample preview',
+    icon: Scale,
+    accent: '#1D7650',
+    bg: '#E8F5E9',
+    points: '0,28 20,24 40,26 60,18 80,20 100,14',
+  },
+  {
+    key: 'bp',
+    title: 'Blood Pressure',
+    sampleValue: '120/80 mmHg',
+    sampleNote: 'Sample preview',
+    icon: HeartPulse,
+    accent: '#D9534F',
+    bg: '#FDECEC',
+    points: '0,22 20,25 40,19 60,23 80,18 100,20',
+  },
+  {
+    key: 'sleep',
+    title: 'Sleep',
+    sampleValue: '7h 30m',
+    sampleNote: 'Sample preview',
+    icon: Moon,
+    accent: '#6D28D9',
+    bg: '#F3E8FF',
+    points: '0,26 20,20 40,22 60,14 80,18 100,12',
+  },
+  {
+    key: 'water',
+    title: 'Water',
+    sampleValue: '1.8 L',
+    sampleNote: 'Sample preview',
+    icon: Droplets,
+    accent: '#0284C7',
+    bg: '#E0F2FE',
+    points: '0,30 20,24 40,20 60,22 80,14 100,10',
+  },
+  {
+    key: 'calories',
+    title: 'Calories',
+    sampleValue: '1,450 kcal',
+    sampleNote: 'Sample preview',
+    icon: Apple,
+    accent: '#E8A23A',
+    bg: '#FEF6E8',
+    points: '0,28 20,20 40,24 60,16 80,18 100,15',
+  },
+  {
+    key: 'hr',
+    title: 'Heart Rate',
+    sampleValue: '72 bpm',
+    sampleNote: 'Sample preview',
+    icon: Activity,
+    accent: '#1D7650',
+    bg: '#E8F5E9',
+    points: '0,24 20,22 40,20 60,23 80,17 100,16',
+  },
+];
+
+const FEATURE_MODULES = [
+  {
+    title: 'Health Tracking',
+    desc: 'Measurements, nutrition, sleep & more',
+    href: '/dashboard/measurements',
+    icon: BarChart3,
+  },
+  {
+    title: 'Medications',
+    desc: 'Track and manage your medicines',
+    href: '/dashboard/medications',
+    icon: Pill,
+  },
+  {
+    title: 'Appointments',
+    desc: 'Book and manage appointments',
+    href: '/dashboard/appointments',
+    icon: Calendar,
+  },
+  {
+    title: 'Health Journal',
+    desc: 'Record your thoughts and progress',
+    href: '/dashboard/journal',
+    icon: BookMarked,
+  },
+  {
+    title: 'Medical Documents',
+    desc: 'Keep your reports safe',
+    href: '/dashboard/documents',
+    icon: FileText,
+  },
+  {
+    title: 'Health Articles',
+    desc: 'Learn from trusted health resources',
+    href: '/health',
+    icon: BookOpen,
+  },
+  {
+    title: 'Communities',
+    desc: 'Connect with others',
+    href: '/communities',
+    icon: Users,
+  },
+  {
+    title: 'Reports & Exports',
+    desc: 'Download your health data',
+    href: '/dashboard/reports',
+    icon: Download,
+  },
+];
+
+const TESTIMONIALS = [
+  {
+    quote:
+      'This platform has helped me track my health better and stay organized. Highly recommended!',
+    name: 'Priya Sharma',
+    location: 'Delhi, India',
+    initials: 'PS',
+  },
+  {
+    quote: 'Simple, clean and very helpful. I love the health journey feature.',
+    name: 'Amit Verma',
+    location: 'Lucknow, India',
+    initials: 'AV',
+  },
+  {
+    quote: 'A complete health companion in one place. Amazing platform!',
+    name: 'Neha Singh',
+    location: 'Noida, India',
+    initials: 'NS',
+  },
+];
 
 export default function HomePage() {
-  const [categories, setCategories] = useState([]);
-  const [articles, setArticles] = useState([]);
-  const [communities, setCommunities] = useState([]);
+  const [user, setUser] = useState(null);
+  const [overview, setOverview] = useState(null);
 
   useEffect(() => {
-    async function loadData() {
-      try {
-        const [catRes, artRes, commRes] = await Promise.all([
-          fetch('/api/health/categories'),
-          fetch('/api/health/articles?limit=3'),
-          fetch('/api/communities'),
-        ]);
-
-        if (catRes.ok) {
-          const d = await catRes.json();
-          setCategories(d.categories || []);
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.user) {
+          setUser(d.user);
+          fetch('/api/dashboard/overview', { cache: 'no-store' })
+            .then((ov) => (ov.ok ? ov.json() : null))
+            .then((ovJson) => {
+              if (ovJson) setOverview(ovJson);
+            })
+            .catch(() => {});
         }
-        if (artRes.ok) {
-          const d = await artRes.json();
-          setArticles(d.articles || []);
-        }
-        if (commRes.ok) {
-          const d = await commRes.json();
-          setCommunities((d.communities || []).slice(0, 3));
-        }
-      } catch (err) {
-        console.error('Home data load error:', err);
-      }
-    }
-    loadData();
+      })
+      .catch(() => {});
   }, []);
 
+  const getMetricDisplay = (card) => {
+    if (!overview) {
+      return { value: card.sampleValue, note: card.sampleNote };
+    }
+    const m = overview.measurements || {};
+    if (card.key === 'weight') {
+      return m.WEIGHT?.latest
+        ? { value: `${m.WEIGHT.latest.value} ${m.WEIGHT.latest.unit || 'kg'}`, note: 'Recorded' }
+        : { value: 'No record', note: 'Add weight' };
+    }
+    if (card.key === 'bp') {
+      return m.BLOOD_PRESSURE?.latest
+        ? { value: `${m.BLOOD_PRESSURE.latest.systolic}/${m.BLOOD_PRESSURE.latest.diastolic} mmHg`, note: 'Recorded' }
+        : { value: 'No record', note: 'Add reading' };
+    }
+    if (card.key === 'sleep') {
+      return overview.sleep?.durationHours
+        ? { value: `${overview.sleep.durationHours} hrs`, note: overview.sleep.quality || 'Recorded' }
+        : { value: 'No record', note: 'Log sleep' };
+    }
+    if (card.key === 'water') {
+      return {
+        value: `${((overview.hydration?.todayPlainWaterMl || 0) / 1000).toFixed(1)} L`,
+        note: 'Today',
+      };
+    }
+    if (card.key === 'calories') {
+      return {
+        value: `${Math.round(overview.nutrition?.todayCalories || 0)} kcal`,
+        note: 'Today',
+      };
+    }
+    return m.HEART_RATE?.latest
+      ? { value: `${m.HEART_RATE.latest.value} bpm`, note: 'Recorded' }
+      : { value: 'No record', note: 'Add pulse' };
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-[#F7F9F7] text-[#17251E]">
       <Navbar />
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-teal-50/70 via-white to-slate-50 pt-16 pb-20 md:pt-24 md:pb-28 border-b border-slate-200/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-semibold bg-teal-100/80 text-teal-800 border border-teal-200">
-              <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-              <span>Evidence-Informed Healthcare Ecosystem</span>
+      {/* 1. Hero Section */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#E8F5E9]/70 via-white to-[#E8F5E9]/50 border-b border-[#E5ECE7]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-6 space-y-5 z-10">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E5ECE7] text-xs font-semibold text-[#124B35] shadow-sm">
+              <Heart className="w-3.5 h-3.5 fill-[#1D7650] text-[#1D7650]" />
+              <span>Your Health, Our Priority</span>
             </div>
 
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
-              Take control of your health journey, <span className="text-teal-600">privately</span> & together.
+            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] text-[#17251E]">
+              <span className="text-[#1D7650]">Live</span> Healthier,
+              <br />
+              Live Happier
             </h1>
 
-            <p className="text-lg md:text-xl text-slate-600 leading-relaxed max-w-2xl mx-auto">
-              A modern healthcare platform designed around four foundational principles: Learn verified medical facts, privately track your symptoms and appointments, connect with peer communities, and achieve sustainable well-being.
+            <p className="text-base text-[#718078] max-w-lg leading-relaxed">
+              Track your health, get expert knowledge, connect with a supportive community and take charge of your well-being.
             </p>
 
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link href="/register" className="w-full sm:w-auto">
-                <Button size="lg" className="w-full sm:w-auto gap-2 text-base px-8">
-                  Start Your Private Journey
-                  <ArrowRight className="w-4 h-4" />
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link href={user ? '/dashboard' : '/register'}>
+                <Button size="lg" className="px-6">
+                  Start Your Journey <ArrowRight className="w-4 h-4" />
                 </Button>
               </Link>
-              <Link href="/health" className="w-full sm:w-auto">
-                <Button variant="outline" size="lg" className="w-full sm:w-auto text-base">
-                  Explore Health Knowledge
+              <a href="#features">
+                <Button size="lg" variant="outline" className="px-6 border-[#124B35]/30 text-[#124B35]">
+                  Explore Features
                 </Button>
-              </Link>
+              </a>
             </div>
 
-            {/* Quick feature pill row */}
-            <div className="pt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 font-medium">
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-teal-600" />
-                <span>100% Private Health Vault</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-600" />
-                <span>Medically Reviewed Articles</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-emerald-600" />
-                <span>Supportive Topic Communities</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* The 4 Core Principles: Learn -> Track -> Connect -> Improve */}
-      <section className="py-16 md:py-24 bg-white border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-16">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-teal-600 mb-2">
-              Our Core Philosophy
-            </h2>
-            <p className="text-3xl font-bold text-slate-900 tracking-tight">
-              Four Pillars of Patient Empowerment
-            </p>
-            <p className="text-slate-500 mt-2 text-sm">
-              Every feature is built to transform fragmented health information into an organized, supportive daily habit.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {/* 1. Learn */}
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-teal-300 transition group">
-              <div className="w-12 h-12 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center font-bold mb-5 group-hover:bg-teal-600 group-hover:text-white transition">
-                <BookOpen className="w-6 h-6" />
-              </div>
-              <span className="text-xs font-bold text-teal-600 uppercase">Step 1</span>
-              <h3 className="text-lg font-bold text-slate-900 mt-1 mb-2">Learn</h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Access verified medical articles, clinical condition overviews, symptom education, and medication guides authored and reviewed by certified practitioners.
-              </p>
-            </div>
-
-            {/* 2. Track */}
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-blue-300 transition group">
-              <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold mb-5 group-hover:bg-blue-600 group-hover:text-white transition">
-                <Activity className="w-6 h-6" />
-              </div>
-              <span className="text-xs font-bold text-blue-600 uppercase">Step 2</span>
-              <h3 className="text-lg font-bold text-slate-900 mt-1 mb-2">Track</h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Privately record symptoms, log medications and side effects, organize clinical appointments, and write daily wellness reflections in an encrypted personal vault.
-              </p>
-            </div>
-
-            {/* 3. Connect */}
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-emerald-300 transition group">
-              <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold mb-5 group-hover:bg-emerald-600 group-hover:text-white transition">
-                <Users className="w-6 h-6" />
-              </div>
-              <span className="text-xs font-bold text-emerald-600 uppercase">Step 3</span>
-              <h3 className="text-lg font-bold text-slate-900 mt-1 mb-2">Connect</h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Join topic-based health circles. Exchange recovery strategies, ask health questions, or post anonymously without ever exposing your private medical records.
-              </p>
-            </div>
-
-            {/* 4. Improve */}
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-amber-300 transition group">
-              <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold mb-5 group-hover:bg-amber-600 group-hover:text-white transition">
-                <Sparkles className="w-6 h-6" />
-              </div>
-              <span className="text-xs font-bold text-amber-600 uppercase">Step 4</span>
-              <h3 className="text-lg font-bold text-slate-900 mt-1 mb-2">Improve</h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Set personalized wellness milestones (hydration, sleep hygiene, zone 2 cardio), complete daily wellness activities, and earn motivational progress badges.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Featured Verified Articles */}
-      <section className="py-16 md:py-24 bg-slate-50 border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-600">
-                Verified Health Library
+            <div className="pt-2 flex flex-wrap items-center gap-5 text-xs font-medium text-[#718078]">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-[#1D7650]" /> Secure &amp; Private
               </span>
-              <h2 className="text-3xl font-bold text-slate-900 tracking-tight mt-1">
-                Evidence-Based Health Knowledge
-              </h2>
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="w-4 h-4 text-[#1D7650]" /> Your Data Is Yours
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Heart className="w-4 h-4 text-[#1D7650]" /> Health First
+              </span>
             </div>
-            <Link href="/health">
-              <Button variant="outline" size="sm" className="gap-1.5">
-                Browse All Articles
-                <ArrowRight className="w-4 h-4" />
+          </div>
+
+          <div className="lg:col-span-6 relative">
+            <div className="relative rounded-2xl overflow-hidden border border-[#E5ECE7] bg-white shadow-sm aspect-[16/10]">
+              <img
+                src="/images/hero-wellness.jpg"
+                alt="Healthy active lifestyle outdoors"
+                className="w-full h-full object-cover object-center"
+              />
+              <div className="absolute top-4 right-4 bg-white/90 backdrop-blur px-3.5 py-2 rounded-xl border border-[#E5ECE7] text-right shadow-sm">
+                <p className="text-xs font-bold text-[#124B35]">A Healthier You...</p>
+                <p className="text-[11px] text-[#718078]">A Better Tomorrow</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-14">
+        {/* 2. Your Health at a Glance */}
+        <section className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-bold text-[#17251E]">Your Health at a Glance</h2>
+              <p className="text-xs text-[#718078] mt-0.5">
+                {user
+                  ? 'Your latest recorded health metrics in one place'
+                  : 'Track your key health metrics in one place (sign in to view your live records)'}
+              </p>
+            </div>
+            <Link href={user ? '/dashboard' : '/login'}>
+              <Button size="sm">
+                View Dashboard <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {articles.map((article) => (
-              <Card key={article.id} hover className="flex flex-col overflow-hidden">
-                {article.featuredImage && (
-                  <div className="h-44 w-full overflow-hidden bg-slate-100">
-                    <img
-                      src={article.featuredImage}
-                      alt={article.title}
-                      className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
-                    />
-                  </div>
-                )}
-                <CardContent className="flex-1 flex flex-col p-5">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200">
-                      {article.category?.name}
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      {article.readTimeMinutes} min read
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold text-slate-900 leading-snug line-clamp-2 hover:text-teal-600 transition">
-                    <Link href={`/health/articles/${article.slug}`}>{article.title}</Link>
-                  </h3>
-                  <p className="mt-2 text-xs text-slate-500 line-clamp-3 leading-relaxed flex-1">
-                    {article.excerpt}
-                  </p>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span className="truncate">Reviewed by {article.reviewerName || 'Clinical Board'}</span>
-                    <Link
-                      href={`/health/articles/${article.slug}`}
-                      className="font-medium text-teal-600 hover:text-teal-700 flex items-center gap-1"
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+            {PREVIEW_CARDS.map((card) => {
+              const Icon = card.icon;
+              const display = getMetricDisplay(card);
+              return (
+                <div
+                  key={card.key}
+                  className="bg-white rounded-xl border border-[#E5ECE7] p-4 flex flex-col justify-between gap-3 shadow-[0_1px_2px_rgba(18,75,53,0.04)]"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div
+                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: card.bg, color: card.accent }}
                     >
-                      Read →
-                    </Link>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium text-[#718078] truncate">
+                        {card.title}
+                      </div>
+                      <div className="text-sm font-bold text-[#17251E] truncate">
+                        {display.value}
+                      </div>
+                      <div className="text-[10px] font-medium" style={{ color: card.accent }}>
+                        {display.note}
+                      </div>
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      {/* Featured Communities */}
-      <section className="py-16 md:py-24 bg-white border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-600">
-                Peer Support
-              </span>
-              <h2 className="text-3xl font-bold text-slate-900 tracking-tight mt-1">
-                Active Health Circles
-              </h2>
+                  <svg viewBox="0 0 100 34" className="w-full h-8 overflow-visible" aria-hidden="true">
+                    <polyline
+                      fill="none"
+                      stroke={card.accent}
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={card.points}
+                    />
+                  </svg>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 3. Everything You Need for Better Health */}
+        <section id="features" className="space-y-5">
+          <div>
+            <h2 className="text-2xl font-bold text-[#17251E]">Everything You Need for Better Health</h2>
+            <p className="text-xs text-[#718078] mt-0.5">
+              Comprehensive tools to monitor, manage and improve your health
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {FEATURE_MODULES.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <Link
+                  key={mod.title}
+                  href={mod.href}
+                  className="bg-white rounded-xl border border-[#E5ECE7] p-4 flex items-center justify-between gap-3 hover:border-[#124B35] hover:shadow-sm transition-all group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#E8F5E9] text-[#1D7650] flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#17251E] truncate">{mod.title}</div>
+                      <div className="text-xs text-[#718078] truncate">{mod.desc}</div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#718078] group-hover:text-[#124B35] shrink-0" />
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 4. Two Feature Promo Cards */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-2xl bg-[#124B35] text-white overflow-hidden border border-[#0E3B29] grid grid-cols-1 sm:grid-cols-5 items-center">
+            <div className="sm:col-span-3 p-6 space-y-3">
+              <div className="flex items-center gap-2 text-lg font-bold">
+                <Users className="w-5 h-5 text-[#A5D6A7]" />
+                <span>Join Our Health Community</span>
+              </div>
+              <p className="text-xs text-[#D1ECD5]">
+                Share experiences, get support and grow together
+              </p>
+              <div className="pt-1">
+                <Link href="/communities">
+                  <Button variant="outline" size="sm" className="bg-white text-[#124B35] border-white hover:bg-[#E8F5E9]">
+                    Explore Communities <ArrowRight className="w-3.5 h-3.5" />
+                  </Button>
+                </Link>
+              </div>
             </div>
-            <Link href="/communities">
-              <Button variant="outline" size="sm" className="gap-1.5">
-                Explore All Communities
-                <ArrowRight className="w-4 h-4" />
-              </Button>
+            <div className="sm:col-span-2 h-40 sm:h-full bg-[#1D7650]/40 flex items-center justify-center p-6">
+              <div className="relative w-28 h-28 rounded-full bg-[#E8F5E9]/15 border border-[#A5D6A7]/40 flex items-center justify-center">
+                <Users className="w-12 h-12 text-[#A5D6A7]" />
+                <Heart className="w-5 h-5 text-white fill-white absolute -top-1 -right-1 bg-[#1D7650] rounded-full p-1" />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-[#E8F5E9] text-[#17251E] overflow-hidden border border-[#C5E1C8] grid grid-cols-1 sm:grid-cols-5 items-center">
+            <div className="sm:col-span-3 p-6 space-y-3">
+              <div className="flex items-center gap-2 text-lg font-bold text-[#124B35]">
+                <BookOpen className="w-5 h-5 text-[#1D7650]" />
+                <span>Trusted Health Articles</span>
+              </div>
+              <p className="text-xs text-[#718078]">
+                Reliable information for a healthier life
+              </p>
+              <div className="pt-1">
+                <Link href="/health">
+                  <Button variant="outline" size="sm" className="bg-white text-[#124B35] border-[#C5E1C8]">
+                    Browse Articles <ArrowRight className="w-3.5 h-3.5" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+            <div className="sm:col-span-2 h-40 sm:h-full">
+              <img
+                src="/images/healthy-food.jpg"
+                alt="Fresh berries and nutritious food"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* 5. What Our Users Say */}
+        <section className="space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold text-[#17251E]">What Our Users Say</h2>
+              <p className="text-xs text-[#718078] mt-0.5">Real stories. Real progress.</p>
+            </div>
+            <Link href="/communities" className="text-xs font-semibold text-[#124B35] hover:underline inline-flex items-center gap-1">
+              View Communities <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {communities.map((comm) => (
-              <Card key={comm.id} hover className="p-6 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                      {comm.category}
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      {comm._count?.members || 0} members
-                    </span>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {TESTIMONIALS.map((t) => (
+              <div
+                key={t.name}
+                className="bg-white rounded-xl border border-[#E5ECE7] p-5 flex items-start gap-4 shadow-[0_1px_2px_rgba(18,75,53,0.04)]"
+              >
+                <div className="w-12 h-12 rounded-full bg-[#E8F5E9] text-[#124B35] font-bold text-sm flex items-center justify-center shrink-0">
+                  {t.initials}
+                </div>
+                <div className="space-y-2 flex-1">
+                  <p className="text-xs text-[#17251E] italic leading-relaxed">&ldquo;{t.quote}&rdquo;</p>
+                  <div className="flex items-center justify-between pt-1">
+                    <div>
+                      <div className="text-xs font-bold text-[#17251E]">{t.name}</div>
+                      <div className="text-[11px] text-[#718078]">{t.location}</div>
+                    </div>
+                    <div className="flex items-center gap-0.5 text-[#E8A23A]">
+                      {[...Array(5)].map((_, idx) => (
+                        <Star key={idx} className="w-3 h-3 fill-[#E8A23A]" />
+                      ))}
+                    </div>
                   </div>
-                  <h3 className="text-lg font-bold text-slate-900 mb-2">
-                    <Link href={`/communities/${comm.slug}`} className="hover:text-teal-600 transition">
-                      {comm.name}
-                    </Link>
-                  </h3>
-                  <p className="text-sm text-slate-600 line-clamp-3 leading-relaxed mb-4">
-                    {comm.description}
-                  </p>
                 </div>
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-xs text-slate-500">
-                    {comm._count?.posts || 0} discussions
-                  </span>
-                  <Link href={`/communities/${comm.slug}`}>
-                    <Button variant="primary" size="sm">
-                      View Circle
-                    </Button>
-                  </Link>
-                </div>
-              </Card>
+              </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Security & Privacy Banner */}
-      <section className="py-16 bg-slate-900 text-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-400 border border-teal-500/30">
-            <Lock className="w-6 h-6" />
+        {/* 6. Bottom CTA Banner */}
+        <section className="rounded-2xl bg-[#124B35] text-white px-6 py-7 md:px-10 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-11 h-11 rounded-xl bg-[#1D7650] flex items-center justify-center shrink-0">
+              <Leaf className="w-6 h-6 text-[#A5D6A7]" />
+            </div>
+            <div>
+              <h2 className="text-lg md:text-xl font-bold">
+                Take the First Step Towards a Healthier Life
+              </h2>
+              <p className="text-xs text-[#D1ECD5]">
+                Start tracking, learning and connecting today.
+              </p>
+            </div>
           </div>
-          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
-            Privacy-First Architecture by Design
-          </h2>
-          <p className="text-slate-400 text-sm md:text-base max-w-2xl mx-auto leading-relaxed">
-            Your personal symptoms, medicines, appointments, and medical documents are saved with strict isolated ownership. We never publish, advertise, or expose private health records.
-          </p>
-          <div className="pt-4">
-            <Link href="/register">
-              <Button size="lg" className="bg-teal-500 hover:bg-teal-400 text-slate-900 font-bold px-8">
-                Create Your Free Isolated Account
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </section>
+          <Link href={user ? '/dashboard' : '/register'} className="shrink-0">
+            <Button className="bg-white text-[#124B35] hover:bg-[#E8F5E9] px-6">
+              Get Started Free <ArrowRight className="w-4 h-4" />
+            </Button>
+          </Link>
+        </section>
+      </main>
 
       <Footer />
     </div>

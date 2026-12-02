@@ -1,19 +1,14 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Moon,
-  Sun,
-  Clock,
   Plus,
   Trash2,
-  Calendar,
-  Sparkles,
+  Edit3,
+  Settings,
   AlertCircle,
-  TrendingUp,
-  Smile,
-  Meh,
-  Frown,
+  Filter,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -21,11 +16,15 @@ import { Modal } from '@/components/ui/Modal';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { HealthTrackingTabs } from '@/components/tracking/HealthTrackingTabs';
+import { SleepCharts } from '@/components/sleep/SleepCharts';
+import { calculateSleepDurationMinutes } from '@/lib/sleepCalc';
 import { formatDate } from '@/lib/utils';
 
 const QUALITY_OPTIONS = [
   { value: 'EXCELLENT', label: 'Excellent', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
   { value: 'GOOD', label: 'Good', color: 'text-teal-700 bg-teal-50 border-teal-200' },
+  { value: 'FAIR', label: 'Fair', color: 'text-amber-700 bg-amber-50 border-amber-200' },
   { value: 'AVERAGE', label: 'Average', color: 'text-amber-700 bg-amber-50 border-amber-200' },
   { value: 'POOR', label: 'Poor', color: 'text-orange-700 bg-orange-50 border-orange-200' },
   { value: 'VERY_POOR', label: 'Very Poor', color: 'text-rose-700 bg-rose-50 border-rose-200' },
@@ -34,12 +33,23 @@ const QUALITY_OPTIONS = [
 export default function SleepPage() {
   const [sleepData, setSleepData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [range, setRange] = useState('7d');
-  const [showModal, setShowModal] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [fetchError, setFetchError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
-  // Default times: Bedtime yesterday 11:00 PM, Wake up today 7:00 AM
+  // Filters & Pagination
+  const [range, setRange] = useState('7d');
+  const [recordTypeFilter, setRecordTypeFilter] = useState('ALL');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [page, setPage] = useState(1);
+
+  // Modals
+  const [showModal, setShowModal] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [showGoalModal, setShowGoalModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+
   const getInitialTimes = () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
@@ -56,403 +66,644 @@ export default function SleepPage() {
   const [formDetails, setFormDetails] = useState({
     quality: 'GOOD',
     nightAwakenings: 0,
-    isNap: false,
+    recordType: 'NIGHT_SLEEP',
     notes: '',
   });
 
-  const fetchSleep = async () => {
+  const [goalHoursInput, setGoalHoursInput] = useState('8');
+  const [goalNotes, setGoalNotes] = useState('');
+
+  const userTimezone =
+    typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
+
+  const fetchSleep = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/journey/sleep?range=${range}`);
+      setFetchError('');
+      const params = new URLSearchParams({
+        range,
+        page: String(page),
+        limit: '10',
+        timezone: userTimezone,
+      });
+      if (recordTypeFilter !== 'ALL') params.set('recordType', recordTypeFilter);
+      if (startDate) params.set('startDate', startDate);
+      if (endDate) params.set('endDate', endDate);
+
+      const res = await fetch(`/api/journey/sleep?${params.toString()}`);
       const data = await res.json();
-      if (res.ok) {
-        setSleepData(data);
+      if (!res.ok) throw new Error(data.error || 'Failed to load sleep records');
+      setSleepData(data);
+      if (data.goal) {
+        setGoalHoursInput(String((data.goal.targetMinutes / 60).toFixed(1)));
+        setGoalNotes(data.goal.notes || '');
       }
     } catch (err) {
-      console.error(err);
+      setFetchError(err.message || 'Unable to load sleep history');
     } finally {
       setLoading(false);
     }
-  };
+  }, [range, page, recordTypeFilter, startDate, endDate, userTimezone]);
 
   useEffect(() => {
     fetchSleep();
-  }, [range]);
+  }, [fetchSleep]);
 
-  // Calculate duration preview live
-  const calculateDurationPreview = () => {
+  const openAddModal = () => {
+    setEditingId(null);
+    setFormError('');
+    setFormTimes(getInitialTimes());
+    setFormDetails({
+      quality: 'GOOD',
+      nightAwakenings: 0,
+      recordType: 'NIGHT_SLEEP',
+      notes: '',
+    });
+    setShowModal(true);
+  };
+
+  const openEditModal = (r) => {
+    setEditingId(r.id);
+    setFormError('');
+    const start = new Date(r.bedtime);
+    const end = new Date(r.wakeTime);
+    setFormTimes({
+      bedDate: start.toISOString().split('T')[0],
+      bedTime: start.toTimeString().slice(0, 5),
+      wakeDate: end.toISOString().split('T')[0],
+      wakeTime: end.toTimeString().slice(0, 5),
+    });
+    setFormDetails({
+      quality: r.quality,
+      nightAwakenings: r.nightAwakenings,
+      recordType: r.isNap ? 'NAP' : 'NIGHT_SLEEP',
+      notes: r.notes || '',
+    });
+    setShowModal(true);
+  };
+
+  const getDurationPreview = () => {
     try {
-      const start = new Date(`${formTimes.bedDate}T${formTimes.bedTime}`);
-      let end = new Date(`${formTimes.wakeDate}T${formTimes.wakeTime}`);
-      let diffMs = end.getTime() - start.getTime();
-      if (diffMs < 0) {
-        end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
-        diffMs = end.getTime() - start.getTime();
-      }
-      const totalMinutes = Math.round(diffMs / (1000 * 60));
-      const hours = Math.floor(totalMinutes / 60);
-      const mins = totalMinutes % 60;
-      return `${hours} hrs ${mins} mins (${(totalMinutes / 60).toFixed(1)} hrs)`;
-    } catch {
-      return '—';
+      const startIso = new Date(`${formTimes.bedDate}T${formTimes.bedTime}`).toISOString();
+      const endIso = new Date(`${formTimes.wakeDate}T${formTimes.wakeTime}`).toISOString();
+      const mins = calculateSleepDurationMinutes(startIso, endIso);
+      const hrs = Math.floor(mins / 60);
+      const rem = mins % 60;
+      return { valid: true, label: `${hrs}h ${rem}m (${(mins / 60).toFixed(1)} hrs)` };
+    } catch (err) {
+      return { valid: false, label: err.message };
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
-    setError('');
+    setFormError('');
+    setSuccessMsg('');
 
     try {
-      const bedtime = new Date(`${formTimes.bedDate}T${formTimes.bedTime}`).toISOString();
-      const wakeTime = new Date(`${formTimes.wakeDate}T${formTimes.wakeTime}`).toISOString();
+      const sleepStart = new Date(`${formTimes.bedDate}T${formTimes.bedTime}`).toISOString();
+      const sleepEnd = new Date(`${formTimes.wakeDate}T${formTimes.wakeTime}`).toISOString();
 
-      const payload = {
-        bedtime,
-        wakeTime,
-        quality: formDetails.quality,
-        nightAwakenings: Number(formDetails.nightAwakenings) || 0,
-        isNap: formDetails.isNap,
-        date: new Date(`${formTimes.wakeDate}T12:00:00`).toISOString(),
-        notes: formDetails.notes || null,
-      };
+      // Client-side pre-check; server independently validates and computes duration
+      calculateSleepDurationMinutes(sleepStart, sleepEnd);
 
-      const res = await fetch('/api/journey/sleep', {
-        method: 'POST',
+      const endpoint = editingId ? `/api/journey/sleep/${editingId}` : '/api/journey/sleep';
+      const method = editingId ? 'PATCH' : 'POST';
+
+      const res = await fetch(endpoint, {
+        method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          sleepStart,
+          sleepEnd,
+          sleepQuality: formDetails.quality,
+          awakenings: Number(formDetails.nightAwakenings) || 0,
+          recordType: formDetails.recordType,
+          date: new Date(`${formTimes.wakeDate}T12:00:00`).toISOString(),
+          notes: formDetails.notes ? formDetails.notes.trim() : null,
+        }),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to save sleep log');
+      if (!res.ok) throw new Error(data.error || 'Failed to save sleep session');
 
       setShowModal(false);
-      fetchSleep();
-      setFormTimes(getInitialTimes());
-      setFormDetails({ quality: 'GOOD', nightAwakenings: 0, isNap: false, notes: '' });
+      setEditingId(null);
+      setSuccessMsg(editingId ? 'Sleep session updated.' : 'Sleep session recorded.');
+      await fetchSleep();
     } catch (err) {
-      setError(err.message);
+      setFormError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoalSubmit = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    const hrs = Number(goalHoursInput);
+    if (!Number.isFinite(hrs) || hrs < 1 || hrs > 24) {
+      setFormError('Target sleep duration must be between 1 and 24 hours.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      const res = await fetch('/api/journey/sleep/goals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetMinutes: Math.round(hrs * 60),
+          notes: goalNotes || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save sleep goal');
+      setShowGoalModal(false);
+      setSuccessMsg('Sleep goal updated.');
+      await fetchSleep();
+    } catch (err) {
+      setFormError(err.message);
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Are you sure you want to delete this sleep log?')) return;
+    if (!confirm('Delete this sleep session?')) return;
     try {
       const res = await fetch(`/api/journey/sleep/${id}`, { method: 'DELETE' });
-      if (res.ok) fetchSleep();
+      if (!res.ok) throw new Error('Failed to delete sleep session');
+      setSuccessMsg('Sleep record deleted.');
+      await fetchSleep();
     } catch (err) {
-      alert('Failed to delete sleep record');
+      setFetchError(err.message);
     }
   };
 
   const records = sleepData?.records || [];
-  const avgHours = sleepData?.averageHours || '0.0';
+  const latestRecord = records[0] || null;
+  const goal = sleepData?.goal || { targetMinutes: 480, effectiveFrom: null };
+  const pagination = sleepData?.pagination || { page: 1, totalPages: 0, total: 0 };
+  const preview = getDurationPreview();
 
   return (
     <DashboardLayout>
+      <HealthTrackingTabs />
       <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Sleep Monitoring</h1>
-            <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-800">
-              Circadian Wellness
-            </span>
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Sleep Tracking</h1>
+              <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-800">
+                Rest & Recovery
+              </span>
+            </div>
+            <p className="text-sm text-slate-500 mt-1">
+              Log sleep and wake-up timestamps, track naps separately, and monitor sleep duration against your personal goals.
+            </p>
           </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Monitor nightly sleep cycles, sleep duration, restorative quality, and daytime rest.
-          </p>
+          <div className="flex items-center gap-2.5">
+            <Button variant="outline" size="sm" onClick={() => { setFormError(''); setShowGoalModal(true); }}>
+              <Settings className="w-4 h-4 mr-1.5" />
+              Sleep Goal
+            </Button>
+            <Button size="sm" onClick={openAddModal}>
+              <Plus className="w-4 h-4 mr-1.5" />
+              Log Sleep
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs font-medium">
+
+        {/* Non-diagnostic Notice */}
+        <div className="p-3 bg-blue-50 border border-blue-200/80 rounded-xl flex items-start gap-2.5 text-xs text-blue-900">
+          <AlertCircle className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
+          <span>
+            Sleep tracking records self-reported time in bed / rest duration and subjective quality. It is not a clinical sleep study or medical diagnosis.
+          </span>
+        </div>
+
+        {successMsg && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center justify-between">
+            <span>{successMsg}</span>
+            <button onClick={() => setSuccessMsg('')} className="text-emerald-700 font-semibold hover:underline">
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {fetchError && (
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center justify-between">
+            <span>{fetchError}</span>
+            <button onClick={fetchSleep} className="text-rose-700 font-semibold underline">
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* A. Sleep Overview Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="p-4 border-slate-200">
+            <span className="text-xs font-semibold text-slate-500 uppercase">Last Recorded Sleep</span>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {latestRecord ? `${(latestRecord.durationMinutes / 60).toFixed(1)} hrs` : '—'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {latestRecord ? `${formatDate(latestRecord.wakeTime)} (${latestRecord.isNap ? 'Nap' : 'Night Sleep'})` : 'No sessions yet'}
+            </p>
+          </Card>
+
+          <Card className="p-4 border-slate-200">
+            <span className="text-xs font-semibold text-slate-500 uppercase">Last Sleep Quality</span>
+            <div className="text-2xl font-bold text-slate-900 mt-1 capitalize">
+              {latestRecord ? latestRecord.quality.toLowerCase().replace('_', ' ') : '—'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {latestRecord ? `${latestRecord.nightAwakenings} awakenings` : 'Self-reported quality'}
+            </p>
+          </Card>
+
+          <Card className="p-4 border-slate-200">
+            <span className="text-xs font-semibold text-slate-500 uppercase">
+              Avg Duration ({range === '30d' ? '30d' : '7d'})
+            </span>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {sleepData?.totalLogs > 0 ? `${sleepData.averageHours} hrs` : '—'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Across {sleepData?.summaryAnalytics?.recordedDaysCount || 0} recorded days
+            </p>
+          </Card>
+
+          <Card className="p-4 border-slate-200">
+            <span className="text-xs font-semibold text-slate-500 uppercase">Daily Sleep Goal</span>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {(goal.targetMinutes / 60).toFixed(1)} hrs
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">
+              {sleepData?.summaryAnalytics?.goalProgressAverage != null
+                ? `${sleepData.summaryAnalytics.goalProgressAverage}% of goal avg`
+                : 'Configure target'}
+            </p>
+          </Card>
+        </div>
+
+        {/* Range Switcher & E. Sleep Charts */}
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-800">Sleep Analytics & Trends</h2>
+          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg text-xs font-semibold">
             <button
               onClick={() => setRange('7d')}
-              className={`px-2.5 py-1 rounded-md transition ${range === '7d' ? 'bg-teal-600 text-white font-semibold' : 'text-slate-600'}`}
+              className={`px-3 py-1 rounded-md transition ${
+                range === '7d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              7 Days
+              Weekly (7d)
             </button>
             <button
               onClick={() => setRange('30d')}
-              className={`px-2.5 py-1 rounded-md transition ${range === '30d' ? 'bg-teal-600 text-white font-semibold' : 'text-slate-600'}`}
+              className={`px-3 py-1 rounded-md transition ${
+                range === '30d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              30 Days
+              Monthly (30d)
             </button>
           </div>
-          <Button size="sm" onClick={() => setShowModal(true)}>
-            <Plus className="w-4 h-4 mr-1.5" />
-            Record Sleep
-          </Button>
         </div>
-      </div>
 
-      {/* Snapshot Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-5 border-slate-200">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase">
-            <span>Average Duration</span>
-            <Moon className="w-4 h-4 text-purple-600" />
-          </div>
-          <div className="mt-3">
-            <div className="text-3xl font-extrabold text-slate-900">{avgHours} <span className="text-sm font-normal text-slate-400">hours / night</span></div>
-            <p className="text-xs text-slate-500 mt-1">
-              Target for healthy adults: 7.0 - 9.0 hours
-            </p>
-          </div>
-        </Card>
+        <SleepCharts
+          dailyTrends={sleepData?.dailyTrends || []}
+          qualityCounts={sleepData?.qualityCounts || {}}
+          goalTargetMinutes={goal.targetMinutes}
+          summaryAnalytics={sleepData?.summaryAnalytics || null}
+        />
 
-        <Card className="p-5 border-slate-200">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase">
-            <span>Logged Sessions</span>
-            <Clock className="w-4 h-4 text-teal-600" />
-          </div>
-          <div className="mt-3">
-            <div className="text-3xl font-extrabold text-slate-900">{records.length} <span className="text-sm font-normal text-slate-400">records</span></div>
-            <p className="text-xs text-slate-500 mt-1">
-              In selected {range === '7d' ? '7-day' : '30-day'} timeframe
-            </p>
-          </div>
-        </Card>
-
-        <Card className="p-5 border-slate-200">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase">
-            <span>Restorative Quality</span>
-            <Sparkles className="w-4 h-4 text-amber-500" />
-          </div>
-          <div className="mt-3 flex items-center gap-2">
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-              {sleepData?.qualityCounts?.EXCELLENT || 0} Excellent
-            </span>
-            <span className="text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded">
-              {sleepData?.qualityCounts?.GOOD || 0} Good
-            </span>
-            <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-              {sleepData?.qualityCounts?.AVERAGE || 0} Avg
-            </span>
-          </div>
-        </Card>
-      </div>
-
-      {/* Sleep History Table */}
-      <Card>
-        <CardHeader className="py-4 border-b border-slate-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-base font-bold text-slate-900">Sleep Logs & Rest Periods</CardTitle>
-          <span className="text-xs text-slate-500">{records.length} sessions logged</span>
-        </CardHeader>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="py-12 flex justify-center">
-              <LoadingSpinner />
+        {/* C. Sleep History Table */}
+        <Card>
+          <CardHeader className="py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-bold text-slate-900">Sleep Sessions History</CardTitle>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Showing {records.length} of {pagination.total} sessions
+              </p>
             </div>
-          ) : records.length === 0 ? (
-            <div className="py-12">
-              <EmptyState
-                icon={Moon}
-                title="No sleep records logged"
-                description="Record last night's bedtime and wake-up time to start observing circadian wellness patterns."
-                actionLabel="Record Last Night's Sleep"
-                onAction={() => setShowModal(true)}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Filter className="w-3.5 h-3.5 text-slate-400" />
+              <select
+                value={recordTypeFilter}
+                onChange={(e) => {
+                  setRecordTypeFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-white"
+              >
+                <option value="ALL">All Sessions</option>
+                <option value="NIGHT_SLEEP">Night Sleep Only</option>
+                <option value="NAP">Naps Only</option>
+              </select>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setPage(1);
+                }}
+                className="border border-slate-200 rounded-lg px-2 py-1 text-xs"
+              />
+              <span className="text-slate-400">to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setPage(1);
+                }}
+                className="border border-slate-200 rounded-lg px-2 py-1 text-xs"
               />
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50/75 border-b border-slate-200 text-slate-600 text-xs font-semibold">
-                  <tr>
-                    <th className="px-6 py-3.5">Date</th>
-                    <th className="px-6 py-3.5">Schedule</th>
-                    <th className="px-6 py-3.5">Duration</th>
-                    <th className="px-6 py-3.5">Rest Quality</th>
-                    <th className="px-6 py-3.5">Awakenings</th>
-                    <th className="px-6 py-3.5">Notes</th>
-                    <th className="px-6 py-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {records.map((item) => {
-                    const qualityMeta = QUALITY_OPTIONS.find((q) => q.value === item.quality) || QUALITY_OPTIONS[1];
-                    const bedStr = new Date(item.bedtime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    const wakeStr = new Date(item.wakeTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    const hours = (item.durationMinutes / 60).toFixed(1);
+          </CardHeader>
 
-                    return (
-                      <tr key={item.id} className="hover:bg-slate-50/60 transition">
-                        <td className="px-6 py-4 font-semibold text-slate-900 text-xs">
-                          {formatDate(item.date)}
-                          {item.isNap && <span className="ml-2 text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Nap</span>}
-                        </td>
-                        <td className="px-6 py-4 text-xs text-slate-600">
-                          <span className="font-medium text-slate-800">{bedStr}</span> → <span className="font-medium text-slate-800">{wakeStr}</span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="font-bold text-slate-900">{hours} hrs</span>
-                          <span className="text-xs text-slate-400 ml-1">({item.durationMinutes}m)</span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${qualityMeta.color}`}>
-                            {qualityMeta.label}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-xs text-slate-600">
-                          {item.nightAwakenings === 0 ? 'None' : `${item.nightAwakenings} times`}
-                        </td>
-                        <td className="px-6 py-4 text-xs text-slate-500 max-w-xs truncate">
-                          {item.notes || '—'}
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <button
-                            onClick={() => handleDelete(item.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition"
-                            title="Delete log"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
+          <CardContent className="p-0">
+            {loading ? (
+              <div className="py-12 flex justify-center">
+                <LoadingSpinner />
+              </div>
+            ) : records.length === 0 ? (
+              <div className="py-12">
+                <EmptyState
+                  icon={Moon}
+                  title="No sleep sessions recorded"
+                  description="Log your sleep start and wake-up times to track sleep duration and quality patterns."
+                  actionLabel="Log Sleep Session"
+                  onAction={openAddModal}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50/75 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                      <tr>
+                        <th className="px-5 py-3">Date & Type</th>
+                        <th className="px-5 py-3">Sleep Window</th>
+                        <th className="px-5 py-3">Duration</th>
+                        <th className="px-5 py-3">Quality</th>
+                        <th className="px-5 py-3">Awakenings</th>
+                        <th className="px-5 py-3">Notes</th>
+                        <th className="px-5 py-3 text-right">Actions</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {records.map((r) => {
+                        const qMeta = QUALITY_OPTIONS.find((q) => q.value === r.quality) || QUALITY_OPTIONS[1];
+                        const hrs = Math.floor(r.durationMinutes / 60);
+                        const mins = r.durationMinutes % 60;
+                        return (
+                          <tr key={r.id} className="hover:bg-slate-50/60 transition">
+                            <td className="px-5 py-3.5">
+                              <div className="font-semibold text-slate-800 text-xs">{formatDate(r.wakeTime)}</div>
+                              <span
+                                className={`inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                  r.isNap ? 'bg-indigo-100 text-indigo-700' : 'bg-purple-100 text-purple-700'
+                                }`}
+                              >
+                                {r.isNap ? 'Nap' : 'Night Sleep'}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3.5 text-xs text-slate-500">
+                              {new Date(r.bedtime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} →{' '}
+                              {new Date(r.wakeTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </td>
+                            <td className="px-5 py-3.5 font-bold text-slate-900 text-xs">
+                              {hrs}h {mins}m
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${qMeta.color}`}>
+                                {qMeta.label}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3.5 text-xs">{r.nightAwakenings}</td>
+                            <td className="px-5 py-3.5 text-xs text-slate-500 max-w-[180px] truncate">
+                              {r.notes || '—'}
+                            </td>
+                            <td className="px-5 py-3.5 text-right space-x-1">
+                              <button
+                                onClick={() => openEditModal(r)}
+                                className="p-1.5 text-slate-400 hover:text-teal-600 rounded-lg hover:bg-teal-50 transition"
+                                title="Edit session"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(r.id)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition"
+                                title="Delete session"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
 
-      {/* Record Sleep Modal */}
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Record Sleep Session">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">{error}</div>}
+                {pagination.totalPages > 1 && (
+                  <div className="px-6 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                    <span>
+                      Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" size="sm" disabled={pagination.page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                        Previous
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => setPage((p) => p + 1)}>
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
 
-          {/* Bedtime */}
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <Moon className="w-4 h-4 text-purple-600" /> When did you go to bed?
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+        {/* Add / Edit Sleep Modal */}
+        <Modal
+          isOpen={showModal}
+          onClose={() => {
+            setShowModal(false);
+            setEditingId(null);
+          }}
+          title={editingId ? 'Edit Sleep Session' : 'Record Sleep Session'}
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {formError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">{formError}</div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] text-slate-500 mb-0.5">Bed Date</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Sleep Start Date</label>
                 <input
                   type="date"
                   required
                   value={formTimes.bedDate}
                   onChange={(e) => setFormTimes({ ...formTimes, bedDate: e.target.value })}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-500 mb-0.5">Bed Time</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Sleep Start Time</label>
                 <input
                   type="time"
                   required
                   value={formTimes.bedTime}
                   onChange={(e) => setFormTimes({ ...formTimes, bedTime: e.target.value })}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
-            </div>
-          </div>
-
-          {/* Wake Time */}
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <Sun className="w-4 h-4 text-amber-500" /> When did you wake up?
-            </div>
-            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[11px] text-slate-500 mb-0.5">Wake Date</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Wake-up Date</label>
                 <input
                   type="date"
                   required
                   value={formTimes.wakeDate}
                   onChange={(e) => setFormTimes({ ...formTimes, wakeDate: e.target.value })}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-500 mb-0.5">Wake Time</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Wake-up Time</label>
                 <input
                   type="time"
                   required
                   value={formTimes.wakeTime}
                   onChange={(e) => setFormTimes({ ...formTimes, wakeTime: e.target.value })}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
             </div>
-          </div>
 
-          {/* Calculated Duration Banner */}
-          <div className="p-2.5 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-800 flex items-center justify-between">
-            <span className="font-semibold">Calculated Duration:</span>
-            <span className="font-bold">{calculateDurationPreview()}</span>
-          </div>
-
-          {/* Quality & Awakenings */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Rest Quality</label>
-              <select
-                value={formDetails.quality}
-                onChange={(e) => setFormDetails({ ...formDetails, quality: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                {QUALITY_OPTIONS.map((q) => (
-                  <option key={q.value} value={q.value}>
-                    {q.label}
-                  </option>
-                ))}
-              </select>
+            <div
+              className={`p-3 rounded-lg border text-xs font-medium ${
+                preview.valid
+                  ? 'bg-purple-50 border-purple-200 text-purple-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              Duration Preview: <strong>{preview.label}</strong>
             </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Sleep Quality</label>
+                <select
+                  value={formDetails.quality}
+                  onChange={(e) => setFormDetails({ ...formDetails, quality: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                >
+                  <option value="EXCELLENT">Excellent</option>
+                  <option value="GOOD">Good</option>
+                  <option value="FAIR">Fair</option>
+                  <option value="POOR">Poor</option>
+                  <option value="VERY_POOR">Very Poor</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Awakenings</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="30"
+                  value={formDetails.nightAwakenings}
+                  onChange={(e) => setFormDetails({ ...formDetails, nightAwakenings: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Session Type</label>
+                <select
+                  value={formDetails.recordType}
+                  onChange={(e) => setFormDetails({ ...formDetails, recordType: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                >
+                  <option value="NIGHT_SLEEP">Night Sleep</option>
+                  <option value="NAP">Daytime Nap</option>
+                </select>
+              </div>
+            </div>
+
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Night Awakenings</label>
-              <input
-                type="number"
-                min="0"
-                max="20"
-                value={formDetails.nightAwakenings}
-                onChange={(e) => setFormDetails({ ...formDetails, nightAwakenings: e.target.value })}
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (Optional)</label>
+              <textarea
+                rows={2}
+                maxLength={1000}
+                placeholder="e.g. Slept comfortably, woke briefly once..."
+                value={formDetails.notes}
+                onChange={(e) => setFormDetails({ ...formDetails, notes: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="isNap"
-              checked={formDetails.isNap}
-              onChange={(e) => setFormDetails({ ...formDetails, isNap: e.target.checked })}
-              className="rounded text-teal-600 focus:ring-teal-500"
-            />
-            <label htmlFor="isNap" className="text-xs text-slate-700 font-medium">
-              This was a daytime nap
-            </label>
-          </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <Button type="button" variant="outline" onClick={() => setShowModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submitting || !preview.valid}>
+                {submitting ? 'Saving...' : editingId ? 'Update Session' : 'Save Sleep'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Personal Observations</label>
-            <textarea
-              rows={2}
-              placeholder="e.g. Diaphragmatic breathing before sleep, woke up clear-headed..."
-              value={formDetails.notes}
-              onChange={(e) => setFormDetails({ ...formDetails, notes: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button type="button" variant="outline" onClick={() => setShowModal(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Saving...' : 'Save Sleep Log'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-    </div>
+        {/* Sleep Goal Modal */}
+        <Modal isOpen={showGoalModal} onClose={() => setShowGoalModal(false)} title="Configure Daily Sleep Goal">
+          <form onSubmit={handleGoalSubmit} className="space-y-4">
+            {formError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">{formError}</div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Target Sleep Duration (hours)</label>
+              <input
+                type="number"
+                step="0.5"
+                min="1"
+                max="24"
+                required
+                value={goalHoursInput}
+                onChange={(e) => setGoalHoursInput(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+              {goal.effectiveFrom && (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Current goal effective from {formatDate(goal.effectiveFrom)}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (Optional)</label>
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={goalNotes}
+                onChange={(e) => setGoalNotes(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <Button type="button" variant="outline" onClick={() => setShowGoalModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? 'Saving...' : 'Save Sleep Goal'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      </div>
     </DashboardLayout>
   );
 }

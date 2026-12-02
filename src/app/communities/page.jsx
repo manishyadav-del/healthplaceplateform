@@ -10,20 +10,24 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { COMMUNITY_CATEGORIES } from '@/lib/community/safety';
 
 export default function CommunitiesDirectoryPage() {
   const router = useRouter();
   const [communities, setCommunities] = useState([]);
   const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('ALL');
+  const [sort, setSort] = useState('popular');
   const [loading, setLoading] = useState(true);
   const [joiningId, setJoiningId] = useState(null);
 
   const fetchCommunities = async () => {
     try {
-      const url = search.trim()
-        ? `/api/communities?q=${encodeURIComponent(search.trim())}`
-        : '/api/communities';
-      const res = await fetch(url);
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('q', search.trim());
+      if (category !== 'ALL') params.set('category', category);
+      if (sort) params.set('sort', sort);
+      const res = await fetch(`/api/communities?${params.toString()}`);
       if (res.ok) {
         const d = await res.json();
         setCommunities(d.communities || []);
@@ -40,7 +44,7 @@ export default function CommunitiesDirectoryPage() {
       fetchCommunities();
     }, 250);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, category, sort]);
 
   const handleToggleJoin = async (slug, isMember) => {
     setJoiningId(slug);
@@ -90,16 +94,44 @@ export default function CommunitiesDirectoryPage() {
             </Link>
           </div>
 
-          {/* Search bar */}
-          <div className="relative max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search circles (e.g., digestive, mindfulness, nutrition)..."
-              className="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-            />
+          {/* Search, Category & Sort Controls */}
+          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search circles (e.g., digestive, mindfulness, nutrition)..."
+                className="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-slate-700"
+            >
+              <option value="ALL">All Categories</option>
+              {COMMUNITY_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-slate-700"
+            >
+              <option value="popular">Popular (Engagement)</option>
+              <option value="recent">Recently Active</option>
+              <option value="recommended">Recommended (Selected Topics)</option>
+              <option value="az">Alphabetical</option>
+            </select>
+            <Link href="/community/feed" className="px-3 py-2 text-xs font-semibold rounded-xl bg-teal-600 text-white hover:bg-teal-700 text-center">
+              Community Feed
+            </Link>
+            <Link href="/community/create" className="px-3 py-2 text-xs font-semibold rounded-xl border border-teal-600 text-teal-700 hover:bg-teal-50 text-center">
+              Share Experience
+            </Link>
           </div>
 
           {/* Communities Grid */}

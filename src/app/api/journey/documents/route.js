@@ -1,9 +1,10 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
 import { storage } from '@/lib/storage';
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -50,7 +51,7 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -74,6 +75,16 @@ export async function POST(request) {
 
     if (!title || title.trim().length === 0) {
       return NextResponse.json({ error: 'Document title is required' }, { status: 400 });
+    }
+
+    // Verify appointment ownership if appointmentId is provided (IDOR prevention)
+    if (appointmentId) {
+      const ownedAppointment = await prisma.appointment.findFirst({
+        where: { id: appointmentId, userId: user.id },
+      });
+      if (!ownedAppointment) {
+        return NextResponse.json({ error: 'Referenced appointment not found or unauthorized' }, { status: 404 });
+      }
     }
 
     // Convert file to Buffer
@@ -119,3 +130,6 @@ export async function POST(request) {
     );
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'documents', route: '/api/journey/documents' });
+export const POST = withMonitoring(handlePOST, { module: 'documents', route: '/api/journey/documents' });

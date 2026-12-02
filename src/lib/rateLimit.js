@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 
-const buckets = new Map();
+const globalForRateLimit = globalThis;
+const buckets = globalForRateLimit.__rateLimitBuckets || new Map();
+if (!globalForRateLimit.__rateLimitBuckets) {
+  globalForRateLimit.__rateLimitBuckets = buckets;
+}
 
 /**
  * Simple sliding-window in-memory rate limiter keyed by identifier (e.g., userId + route).

@@ -1,154 +1,100 @@
-import React from 'react';
+'use client';
+
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { Activity, ShieldCheck, Heart, AlertTriangle } from 'lucide-react';
+import { Heart, Leaf } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/Toast';
 
 export function Footer() {
+  const { addToast } = useToast();
+  const [email, setEmail] = useState('');
+
+  const handleSubscribe = (e) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    addToast('Subscribed to health education updates!');
+    setEmail('');
+  };
+
   return (
-    <footer className="bg-slate-900 text-slate-300 border-t border-slate-800">
-      {/* Top Banner: Emergency Notice */}
-      <div className="bg-slate-950 border-b border-slate-800/80 py-2.5 px-4 text-xs text-slate-400">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-amber-400">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-            <span>
-              <strong>Medical Disclaimer:</strong> This platform is designed for health education, peer connection, and personal health tracking. It does not provide medical diagnosis or replace consultation with licensed clinicians.
-            </span>
-          </div>
-          <div className="text-slate-400">
-            In an emergency, immediately call <strong className="text-white">911</strong> (US) or your local emergency service.
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 lg:gap-12">
-          {/* Brand info */}
-          <div className="space-y-4 md:col-span-1">
+    <footer className="bg-white border-t border-[#E5ECE7] text-[#17251E]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+          {/* Brand */}
+          <div className="space-y-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-teal-500 flex items-center justify-center text-white font-bold">
-                <Activity className="w-5 h-5" />
+              <div className="relative w-9 h-9 rounded-xl bg-[#E8F5E9] border border-[#C5E1C8] flex items-center justify-center text-[#124B35]">
+                <Heart className="w-5 h-5 fill-[#1D7650] text-[#1D7650]" />
+                <Leaf className="w-3 h-3 text-[#124B35] absolute -top-0.5 -right-0.5" />
               </div>
-              <span className="font-bold text-white text-lg tracking-tight">
-                Health<span className="text-teal-400">Journey</span>
-              </span>
+              <div className="leading-tight">
+                <div className="text-sm font-bold text-[#124B35]">Personal</div>
+                <div className="text-xs font-semibold text-[#17251E]">Health Platform</div>
+              </div>
             </div>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              A private, secure health journey and community ecosystem built around four core principles:
+            <p className="text-xs text-[#718078]">Healthier Today. Happier Tomorrow.</p>
+          </div>
+
+          {/* Quick Links */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#17251E] mb-3">
+              Quick Links
+            </h4>
+            <ul className="space-y-2 text-xs text-[#718078]">
+              <li><Link href="/dashboard" className="hover:text-[#124B35]">Dashboard</Link></li>
+              <li><Link href="/dashboard/measurements" className="hover:text-[#124B35]">Health Tracking</Link></li>
+              <li><Link href="/communities" className="hover:text-[#124B35]">Communities</Link></li>
+              <li><Link href="/health" className="hover:text-[#124B35]">Health Articles</Link></li>
+            </ul>
+          </div>
+
+          {/* Support */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#17251E] mb-3">
+              Support
+            </h4>
+            <ul className="space-y-2 text-xs text-[#718078]">
+              <li><Link href="/about" className="hover:text-[#124B35]">About Us</Link></li>
+              <li><Link href="/contact" className="hover:text-[#124B35]">Contact Us</Link></li>
+              <li><Link href="/privacy" className="hover:text-[#124B35]">Privacy Policy</Link></li>
+              <li><Link href="/terms" className="hover:text-[#124B35]">Terms of Service</Link></li>
+            </ul>
+          </div>
+
+          {/* Medical Notice */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#17251E] mb-3">
+              Medical Notice
+            </h4>
+            <p className="text-xs text-[#718078] leading-relaxed">
+              For health education, peer connection, and private tracking only. Not a substitute for licensed medical diagnosis or emergency care.
             </p>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-teal-400">
-              <span>Learn</span>
-              <span>→</span>
-              <span>Track</span>
-              <span>→</span>
-              <span>Connect</span>
-              <span>→</span>
-              <span>Improve</span>
-            </div>
           </div>
 
-          {/* Learn & Explore */}
+          {/* Stay Updated */}
           <div>
-            <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Learn Health
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#17251E] mb-3">
+              Stay Updated
             </h4>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <Link href="/health" className="hover:text-teal-400 transition">
-                  Knowledge Hub
-                </Link>
-              </li>
-              <li>
-                <Link href="/health/categories" className="hover:text-teal-400 transition">
-                  Health Categories
-                </Link>
-              </li>
-              <li>
-                <Link href="/health?category=digestive-health" className="hover:text-teal-400 transition">
-                  Digestive Health
-                </Link>
-              </li>
-              <li>
-                <Link href="/health?category=cardiovascular-care" className="hover:text-teal-400 transition">
-                  Cardiovascular Care
-                </Link>
-              </li>
-              <li>
-                <Link href="/health?category=mental-wellness" className="hover:text-teal-400 transition">
-                  Mental Wellness & Sleep
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Communities */}
-          <div>
-            <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Communities
-            </h4>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <Link href="/communities" className="hover:text-teal-400 transition">
-                  Browse Communities
-                </Link>
-              </li>
-              <li>
-                <Link href="/communities/digestive-health-circle" className="hover:text-teal-400 transition">
-                  Digestive Health Circle
-                </Link>
-              </li>
-              <li>
-                <Link href="/communities/mental-wellness-mindfulness" className="hover:text-teal-400 transition">
-                  Mental Wellness Support
-                </Link>
-              </li>
-              <li>
-                <Link href="/communities/chronic-health-warriors" className="hover:text-teal-400 transition">
-                  Chronic Health Warriors
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Privacy & Security */}
-          <div>
-            <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Privacy & Trust
-            </h4>
-            <ul className="space-y-2.5 text-sm text-slate-400">
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-teal-400" />
-                <span>Zero Public Exposure of Private Vault</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-teal-400" />
-                <span>Encrypted Hashed Credentials</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-teal-400" />
-                <span>Verified Author Review Standards</span>
-              </li>
-              <li className="pt-2">
-                <Link href="/about" className="text-teal-400 hover:underline">
-                  Read our Security Architecture →
-                </Link>
-              </li>
-            </ul>
+            <p className="text-xs text-[#718078] mb-2.5">Get health tips and updates</p>
+            <form onSubmit={handleSubscribe} className="flex gap-1.5">
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email"
+                className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-[#F7F9F7] border border-[#E5ECE7] rounded-lg focus:outline-none focus:border-[#124B35]"
+              />
+              <Button type="submit" size="sm">Subscribe</Button>
+            </form>
           </div>
         </div>
 
-        <div className="border-t border-slate-800 mt-12 pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-          <p>© {new Date().getFullYear()} Personal Health Journey & Community Platform. All rights reserved.</p>
-          <div className="flex items-center gap-6">
-            <Link href="/about" className="hover:text-slate-400">
-              About
-            </Link>
-            <Link href="/about#privacy" className="hover:text-slate-400">
-              Privacy Shield
-            </Link>
-            <Link href="/about#terms" className="hover:text-slate-400">
-              Community Guidelines
-            </Link>
-          </div>
+        <div className="mt-10 pt-5 border-t border-[#E5ECE7] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#718078]">
+          <span>&copy; {new Date().getFullYear()} Personal Health Platform. All rights reserved.</span>
+          <span className="font-medium text-[#124B35]">Your Health. Our Priority.</span>
         </div>
       </div>
     </footer>

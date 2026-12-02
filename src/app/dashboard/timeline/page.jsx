@@ -20,8 +20,10 @@ import {
   Search,
   ChevronDown,
   ChevronUp,
+  ArrowUpDown,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { SeverityBadge, StatusBadge } from '@/components/ui/Badge';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -45,22 +47,37 @@ const FILTER_OPTIONS = [
 export default function HealthTimelinePage() {
   const [timeline, setTimeline] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [search, setSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [sortOrder, setSortOrder] = useState('desc');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 0, total: 0 });
   const [expandedItems, setExpandedItems] = useState({});
 
   const loadTimeline = async () => {
     setLoading(true);
+    setError('');
     try {
-      let url = `/api/journey/timeline?type=${filterType}&limit=100`;
-      if (search.trim()) url += `&search=${encodeURIComponent(search.trim())}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const d = await res.json();
-        setTimeline(d.timeline || []);
-      }
+      const params = new URLSearchParams({
+        type: filterType,
+        sortOrder,
+        page: String(page),
+        limit: '25',
+      });
+      if (search.trim()) params.set('search', search.trim());
+      if (fromDate) params.set('from', fromDate);
+      if (toDate) params.set('to', toDate);
+
+      const res = await fetch(`/api/journey/timeline?${params.toString()}`);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'Failed to load timeline');
+      setTimeline(d.timeline || []);
+      setPagination(d.pagination || { page: 1, totalPages: 0, total: 0 });
     } catch (err) {
-      console.error('Timeline fetch error:', err);
+      setError(err.message || 'Timeline fetch error');
     } finally {
       setLoading(false);
     }
@@ -68,7 +85,7 @@ export default function HealthTimelinePage() {
 
   useEffect(() => {
     loadTimeline();
-  }, [filterType, search]);
+  }, [filterType, search, fromDate, toDate, sortOrder, page]);
 
   const toggleExpand = (id) => {
     setExpandedItems((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -121,22 +138,61 @@ export default function HealthTimelinePage() {
 
         {/* Search & Filter Toolbar */}
         <div className="space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search timeline (e.g. Omeprazole, Blood Pressure, Dal, Walking, Sleep...)"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-teal-500 shadow-xs"
+              />
+            </div>
             <input
-              type="text"
-              placeholder="Search timeline (e.g. Omeprazole, Blood Pressure, Dal, Walking, Sleep...)"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-teal-500 shadow-xs"
+              type="date"
+              value={fromDate}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                setPage(1);
+              }}
+              className="px-2.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
+              title="From date"
             />
+            <span className="text-xs text-slate-400">to</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => {
+                setToDate(e.target.value);
+                setPage(1);
+              }}
+              className="px-2.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
+              title="To date"
+            />
+            <button
+              onClick={() => {
+                setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+                setPage(1);
+              }}
+              className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5" />
+              {sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}
+            </button>
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {FILTER_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
-                onClick={() => setFilterType(opt.value)}
+                onClick={() => {
+                  setFilterType(opt.value);
+                  setPage(1);
+                }}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
                   filterType === opt.value
                     ? 'bg-slate-900 text-white font-semibold shadow-xs'
@@ -148,6 +204,15 @@ export default function HealthTimelinePage() {
             ))}
           </div>
         </div>
+
+        {error && (
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center justify-between">
+            <span>{error}</span>
+            <button onClick={loadTimeline} className="font-semibold underline">
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Timeline Events */}
         {loading ? (
@@ -232,6 +297,22 @@ export default function HealthTimelinePage() {
                 </div>
               );
             })}
+
+            {pagination.totalPages > 1 && (
+              <div className="pt-4 flex items-center justify-between text-xs text-slate-600">
+                <span>
+                  Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.total} events)
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" disabled={pagination.page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                    Previous
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => setPage((p) => p + 1)}>
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

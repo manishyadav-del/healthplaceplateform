@@ -1,9 +1,10 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
 import { appointmentSchema } from '@/lib/validations';
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -28,7 +29,7 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -65,3 +66,6 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Failed to record appointment' }, { status: 500 });
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'appointments', route: '/api/journey/appointments' });
+export const POST = withMonitoring(handlePOST, { module: 'appointments', route: '/api/journey/appointments' });

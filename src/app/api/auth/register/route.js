@@ -1,10 +1,16 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { hashPassword, setSessionCookie } from '@/lib/auth';
 import { registerSchema } from '@/lib/validations';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+    const rl = checkRateLimit(`auth:register:${ip}`, 10, 15 * 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
+
     const body = await request.json();
     const parsed = registerSchema.safeParse(body);
 
@@ -81,3 +87,5 @@ export async function POST(request) {
     );
   }
 }
+
+export const POST = withMonitoring(handlePOST, { module: 'auth', route: '/api/auth/register' });

@@ -1,18 +1,28 @@
+import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
-export async function GET(request) {
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
+async function handleGET(request) {
   try {
     const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
+
+    const rl = checkRateLimit(`timeline:get:${user.id}`, 120, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
 
     const { searchParams } = new URL(request.url);
     const activityType = searchParams.get('type'); // all, symptom, medicine, medlog, appointment, measurement, nutrition, water, sleep, journal, goal, document
     const from = searchParams.get('from');
     const to = searchParams.get('to');
     const search = searchParams.get('search')?.toLowerCase();
-    const limit = parseInt(searchParams.get('limit') || '100', 10);
+    const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') || '50', 10) || 50));
+    const fetchLimit = Math.min(page * limit, 200);
 
     const dateFilter = (field) => {
       if (!from && !to) return undefined;
@@ -272,15 +282,32 @@ export async function GET(request) {
       );
     }
 
-    // Sort descending by date
-    combined.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    // Sort chronologically (newest or oldest first)
+    combined.sort((a, b) => {
+      const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
+      return sortOrder === 'asc' ? diff : -diff;
+    });
+
+    const total = combined.length;
+    const skip = (page - 1) * limit;
+    const paged = combined.slice(skip, skip + limit);
 
     return NextResponse.json(
-      { timeline: combined.slice(0, limit) },
-      { headers: { 'Cache-Control': 'no-store' } }
+      {
+        timeline: paged,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      },
+      { headers: NO_STORE_HEADERS }
     );
   } catch (error) {
-    console.error('Fetch timeline error:', error);
-    return NextResponse.json({ error: 'Failed to retrieve timeline' }, { status: 500 });
+    console.error('Fetch timeline error:', error?.code || error?.message || 'Unexpected error');
+    return NextResponse.json({ error: 'Failed to retrieve timeline' }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'timeline', route: '/api/journey/timeline' });

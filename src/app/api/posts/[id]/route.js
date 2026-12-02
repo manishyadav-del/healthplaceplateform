@@ -72,6 +72,7 @@ export async function GET(request, { params }) {
 
       return {
         ...comment,
+        authorId: comment.isAnonymous && !isCommentAuthor ? null : comment.authorId,
         author: safeCommentAuthor,
         isMine: isCommentAuthor,
         reactionsCount: comment.reactions.length,
@@ -82,6 +83,7 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       post: {
         ...post,
+        authorId: post.isAnonymous && !isAuthor ? null : post.authorId,
         author: safeAuthor,
         isMine: isAuthor,
         reactionsCount: post.reactions.length,

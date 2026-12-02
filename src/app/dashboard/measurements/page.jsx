@@ -26,6 +26,7 @@ import { Modal } from '@/components/ui/Modal';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { HealthTrackingTabs } from '@/components/tracking/HealthTrackingTabs';
 import { MeasurementCharts } from '@/components/measurements/MeasurementCharts';
 import { formatDate, formatDateTime } from '@/lib/utils';
 
@@ -267,6 +268,7 @@ export default function MeasurementsPage() {
 
   return (
     <DashboardLayout>
+      <HealthTrackingTabs />
       <div className="space-y-6">
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

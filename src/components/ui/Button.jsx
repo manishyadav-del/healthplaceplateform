@@ -14,23 +14,23 @@ export function Button({
   ...props
 }) {
   const base =
-    'inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none rounded-lg';
+    'inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#124B35] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none rounded-lg cursor-pointer';
 
   const variants = {
     primary:
-      'bg-teal-600 text-white hover:bg-teal-700 active:bg-teal-800 focus-visible:ring-teal-500 shadow-sm',
-    care:
-      'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 focus-visible:ring-blue-500 shadow-sm',
+      'bg-[#124B35] text-white hover:bg-[#1D7650] active:bg-[#0E3B29] shadow-sm',
     secondary:
-      'bg-slate-100 text-slate-800 hover:bg-slate-200 active:bg-slate-300 focus-visible:ring-slate-400',
+      'bg-[#E8F5E9] text-[#124B35] hover:bg-[#D1ECD5] active:bg-[#BBE0C1]',
     outline:
-      'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-slate-400',
+      'border border-[#E5ECE7] bg-white text-[#17251E] hover:bg-[#F7F9F7] hover:border-[#C5D6CB]',
     danger:
-      'bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 focus-visible:ring-rose-500 shadow-sm',
+      'bg-[#D9534F] text-white hover:bg-[#C9302C] shadow-sm',
+    warning:
+      'bg-[#E8A23A] text-white hover:bg-[#D48E24] shadow-sm',
     ghost:
-      'text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-slate-400',
+      'text-[#718078] hover:bg-[#E8F5E9]/60 hover:text-[#124B35]',
     link:
-      'text-teal-600 underline-offset-4 hover:underline p-0 h-auto font-normal',
+      'text-[#1D7650] underline-offset-4 hover:underline p-0 h-auto font-medium',
   };
 
   const sizes = {
@@ -44,7 +44,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={cn(base, variants[variant], sizes[size], className)}
+      className={cn(base, variants[variant] || variants.primary, sizes[size], className)}
       onClick={onClick}
       {...props}
     >

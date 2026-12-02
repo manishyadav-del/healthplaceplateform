@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { BEVERAGE_TYPE_VALUES } from './hydrationCalc.js';
+import { SLEEP_QUALITY_VALUES, SLEEP_RECORD_TYPES } from './sleepCalc.js';
 
 export const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(50),
@@ -284,69 +286,263 @@ export const measurementQuerySchema = z.object({
   search: z.string().max(100).optional(),
 });
 
+export const MEAL_CATEGORIES_LIST = [
+  'BREAKFAST',
+  'MORNING_SNACK',
+  'LUNCH',
+  'EVENING_SNACK',
+  'DINNER',
+  'SNACKS',
+  'OTHER',
+];
+
 export const foodItemSchema = z.object({
-  name: z.string().min(2, 'Food name is required').max(100),
-  category: z.string().max(50).optional().nullable(),
+  name: z.string().min(2, 'Food name is required').max(120),
+  description: z.string().max(500).optional().nullable(),
+  category: z.string().max(60).optional().nullable(),
   servingUnit: z.string().min(1, 'Serving unit is required').max(50),
-  servingSize: z.number().min(0.1).default(1),
-  calories: z.number().min(0, 'Calories cannot be negative'),
-  protein: z.number().min(0, 'Protein cannot be negative'),
-  carbohydrates: z.number().min(0, 'Carbohydrates cannot be negative'),
-  fat: z.number().min(0, 'Fat cannot be negative'),
-  fiber: z.number().min(0).default(0),
+  servingSize: z.number().positive('Serving size must be positive').default(1),
+  referenceQuantity: z.number().positive('Reference quantity must be positive').default(1),
+  referenceUnit: z.enum(['g', 'ml', 'serving']).default('serving'),
+  servingWeightGrams: z.number().positive().optional().nullable(),
+  calories: z.number().min(0, 'Calories cannot be negative').max(10000),
+  protein: z.number().min(0, 'Protein cannot be negative').max(1000),
+  carbohydrates: z.number().min(0, 'Carbohydrates cannot be negative').max(1000),
+  fat: z.number().min(0, 'Fat cannot be negative').max(1000).optional(),
+  fats: z.number().min(0, 'Fats cannot be negative').max(1000).optional(),
+  fiber: z.number().min(0).max(500).optional(),
+  fibre: z.number().min(0).max(500).optional(),
+  source: z.string().max(150).optional().nullable(),
+}).refine((data) => data.fat !== undefined || data.fats !== undefined, {
+  message: 'Fat / fats value is required',
+});
+
+export const foodUpdateSchema = z.object({
+  name: z.string().min(2).max(120).optional(),
+  description: z.string().max(500).optional().nullable(),
+  category: z.string().max(60).optional().nullable(),
+  servingUnit: z.string().min(1).max(50).optional(),
+  servingSize: z.number().positive().optional(),
+  referenceQuantity: z.number().positive().optional(),
+  referenceUnit: z.enum(['g', 'ml', 'serving']).optional(),
+  servingWeightGrams: z.number().positive().optional().nullable(),
+  calories: z.number().min(0).max(10000).optional(),
+  protein: z.number().min(0).max(1000).optional(),
+  carbohydrates: z.number().min(0).max(1000).optional(),
+  fat: z.number().min(0).max(1000).optional(),
+  fats: z.number().min(0).max(1000).optional(),
+  fiber: z.number().min(0).max(500).optional(),
+  fibre: z.number().min(0).max(500).optional(),
+  source: z.string().max(150).optional().nullable(),
+});
+
+export const foodQuerySchema = z.object({
+  search: z.string().max(100).optional(),
+  category: z.string().max(60).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  sortBy: z.enum(['name', 'calories', 'protein', 'createdAt']).default('name'),
+  sortOrder: z.enum(['asc', 'desc']).default('asc'),
 });
 
 export const nutritionEntrySchema = z.object({
   foodItemId: z.string().optional().nullable(),
-  foodName: z.string().min(1, 'Food name is required').max(100),
-  quantity: z.number().min(0.1).default(1),
+  foodName: z.string().min(1, 'Food name is required').max(120).optional(),
+  foodNameSnapshot: z.string().min(1, 'Food name is required').max(120).optional(),
+  quantity: z.number({ invalid_type_error: 'Quantity must be a number' }).positive('Quantity must be greater than 0').max(10000).default(1),
   servingUnit: z.string().min(1, 'Serving unit is required').max(50),
-  mealCategory: z.enum([
-    'BREAKFAST',
-    'MORNING_SNACK',
-    'LUNCH',
-    'EVENING_SNACK',
-    'DINNER',
-    'OTHER',
-  ]),
-  calories: z.number().min(0),
-  protein: z.number().min(0),
-  carbohydrates: z.number().min(0),
-  fat: z.number().min(0),
-  fiber: z.number().min(0).default(0),
-  date: z.string().min(1, 'Date is required'),
+  mealCategory: z.enum(MEAL_CATEGORIES_LIST).optional(),
+  mealType: z.enum(MEAL_CATEGORIES_LIST).optional(),
+  calories: z.number().min(0).max(20000).optional(),
+  protein: z.number().min(0).max(2000).optional(),
+  carbohydrates: z.number().min(0).max(2000).optional(),
+  fat: z.number().min(0).max(2000).optional(),
+  fats: z.number().min(0).max(2000).optional(),
+  fiber: z.number().min(0).max(1000).optional(),
+  fibre: z.number().min(0).max(1000).optional(),
+  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid date' }).optional(),
+  consumedAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid consumedAt date' }).optional(),
   notes: z.string().max(1000).optional().nullable(),
+}).superRefine((data, ctx) => {
+  if (!data.foodItemId && !data.foodName && !data.foodNameSnapshot) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Food name or foodItemId is required' });
+  }
+  if (!data.mealCategory && !data.mealType) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Meal category / mealType is required' });
+  }
+  if (!data.date && !data.consumedAt) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Consumption date is required' });
+  }
+  if (!data.foodItemId && (data.calories === undefined || data.protein === undefined || data.carbohydrates === undefined || (data.fat === undefined && data.fats === undefined))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Nutritional values are required for custom ad-hoc entries' });
+  }
+});
+
+export const nutritionUpdateSchema = z.object({
+  foodItemId: z.string().optional().nullable(),
+  foodName: z.string().min(1).max(120).optional(),
+  foodNameSnapshot: z.string().min(1).max(120).optional(),
+  quantity: z.number().positive('Quantity must be greater than 0').max(10000).optional(),
+  servingUnit: z.string().min(1).max(50).optional(),
+  mealCategory: z.enum(MEAL_CATEGORIES_LIST).optional(),
+  mealType: z.enum(MEAL_CATEGORIES_LIST).optional(),
+  calories: z.number().min(0).max(20000).optional(),
+  protein: z.number().min(0).max(2000).optional(),
+  carbohydrates: z.number().min(0).max(2000).optional(),
+  fat: z.number().min(0).max(2000).optional(),
+  fats: z.number().min(0).max(2000).optional(),
+  fiber: z.number().min(0).max(1000).optional(),
+  fibre: z.number().min(0).max(1000).optional(),
+  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid date' }).optional(),
+  consumedAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid consumedAt date' }).optional(),
+  notes: z.string().max(1000).optional().nullable(),
+});
+
+export const nutritionQuerySchema = z.object({
+  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid date' }).optional(),
+  from: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid from date' }).optional(),
+  to: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid to date' }).optional(),
+  mealCategory: z.enum(MEAL_CATEGORIES_LIST).optional(),
+  mealType: z.enum(MEAL_CATEGORIES_LIST).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  summary: z.enum(['daily', 'weekly', 'both']).optional(),
+  timezone: z.string().max(60).default('UTC'),
 });
 
 export const nutritionGoalSchema = z.object({
   calorieTarget: z.number().min(500).max(10000).optional().nullable(),
+  dailyCalories: z.number().min(500).max(10000).optional().nullable(),
   proteinTarget: z.number().min(0).max(500).optional().nullable(),
+  dailyProtein: z.number().min(0).max(500).optional().nullable(),
   carbTarget: z.number().min(0).max(1000).optional().nullable(),
+  dailyCarbohydrates: z.number().min(0).max(1000).optional().nullable(),
   fatTarget: z.number().min(0).max(500).optional().nullable(),
+  dailyFats: z.number().min(0).max(500).optional().nullable(),
   fiberTarget: z.number().min(0).max(200).optional().nullable(),
+  dailyFibre: z.number().min(0).max(200).optional().nullable(),
+  effectiveFrom: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid effectiveFrom date' }).optional(),
   notes: z.string().max(1000).optional().nullable(),
 });
 
 export const waterIntakeSchema = z.object({
-  amountMl: z.number().int().min(1, 'Amount must be at least 1 ml').max(5000, 'Amount cannot exceed 5000 ml'),
-  beverageType: z.string().max(50).default('WATER').optional(),
-  date: z.string().min(1, 'Date and time is required'),
+  amountMl: z
+    .number({
+      required_error: 'Amount in ml is required',
+      invalid_type_error: 'Amount must be a valid number',
+    })
+    .int('Amount must be a whole number in ml')
+    .min(1, 'Amount must be at least 1 ml')
+    .max(5000, 'Amount cannot exceed 5000 ml'),
+  beverageType: z.enum(BEVERAGE_TYPE_VALUES, {
+    errorMap: () => ({ message: `Invalid beverageType. Allowed: ${BEVERAGE_TYPE_VALUES.join(', ')}` }),
+  }).default('WATER'),
+  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid date' }).optional(),
+  consumedAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid consumedAt date' }).optional(),
+  notes: z.string().max(500).optional().nullable(),
+}).superRefine((data, ctx) => {
+  if (!data.date && !data.consumedAt) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Consumption date and time is required' });
+  }
+});
+
+export const waterUpdateSchema = z.object({
+  amountMl: z.number().int().min(1, 'Amount must be at least 1 ml').max(5000, 'Amount cannot exceed 5000 ml').optional(),
+  beverageType: z.enum(BEVERAGE_TYPE_VALUES).optional(),
+  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid date' }).optional(),
+  consumedAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid consumedAt date' }).optional(),
   notes: z.string().max(500).optional().nullable(),
 });
 
+export const waterQuerySchema = z.object({
+  date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid date' }).optional(),
+  startDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid startDate' }).optional(),
+  endDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid endDate' }).optional(),
+  from: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid from date' }).optional(),
+  to: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid to date' }).optional(),
+  beverageType: z.enum([...BEVERAGE_TYPE_VALUES, 'ALL']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  range: z.enum(['7d', '30d']).default('7d'),
+  timezone: z.string().max(60).default('UTC'),
+});
+
 export const hydrationGoalSchema = z.object({
-  dailyTargetMl: z.number().int().min(500).max(10000).default(2000),
+  dailyTargetMl: z.number().int().min(100, 'Daily target must be at least 100 ml').max(10000, 'Daily target cannot exceed 10000 ml').default(2000),
   isDisabled: z.boolean().default(false),
+  effectiveFrom: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid effectiveFrom date' }).optional(),
   notes: z.string().max(1000).optional().nullable(),
 });
 
+const validTs = (label) =>
+  z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: `Invalid ${label} timestamp` });
+
 export const sleepRecordSchema = z.object({
-  bedtime: z.string().min(1, 'Bedtime is required'),
-  wakeTime: z.string().min(1, 'Wake-up time is required'),
-  quality: z.enum(['VERY_POOR', 'POOR', 'AVERAGE', 'GOOD', 'EXCELLENT']),
-  nightAwakenings: z.number().int().min(0).max(30).default(0),
-  isNap: z.boolean().default(false),
-  date: z.string().min(1, 'Date is required'),
+  bedtime: validTs('bedtime').optional(),
+  sleepStart: validTs('sleepStart').optional(),
+  wakeTime: validTs('wakeTime').optional(),
+  sleepEnd: validTs('sleepEnd').optional(),
+  quality: z.enum(SLEEP_QUALITY_VALUES).optional(),
+  sleepQuality: z.enum(SLEEP_QUALITY_VALUES).optional(),
+  nightAwakenings: z.number().int('Awakenings must be an integer').min(0, 'Awakenings cannot be negative').max(30).optional(),
+  awakenings: z.number().int('Awakenings must be an integer').min(0, 'Awakenings cannot be negative').max(30).optional(),
+  isNap: z.boolean().optional(),
+  recordType: z.enum(SLEEP_RECORD_TYPES).optional(),
+  date: validTs('date').optional(),
+  notes: z.string().max(1000).optional().nullable(),
+}).superRefine((data, ctx) => {
+  const start = data.sleepStart || data.bedtime;
+  const end = data.sleepEnd || data.wakeTime;
+  if (!start) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Sleep start time is required' });
+  }
+  if (!end) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Wake-up time is required' });
+  }
+  if (!data.sleepQuality && !data.quality) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Sleep quality is required' });
+  }
+  if (start && end) {
+    const startMs = Date.parse(start);
+    const endMs = Date.parse(end);
+    if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Wake-up time must be after sleep start time' });
+    }
+  }
+});
+
+export const sleepUpdateSchema = z.object({
+  bedtime: validTs('bedtime').optional(),
+  sleepStart: validTs('sleepStart').optional(),
+  wakeTime: validTs('wakeTime').optional(),
+  sleepEnd: validTs('sleepEnd').optional(),
+  quality: z.enum(SLEEP_QUALITY_VALUES).optional(),
+  sleepQuality: z.enum(SLEEP_QUALITY_VALUES).optional(),
+  nightAwakenings: z.number().int().min(0, 'Awakenings cannot be negative').max(30).optional(),
+  awakenings: z.number().int().min(0, 'Awakenings cannot be negative').max(30).optional(),
+  isNap: z.boolean().optional(),
+  recordType: z.enum(SLEEP_RECORD_TYPES).optional(),
+  date: validTs('date').optional(),
+  notes: z.string().max(1000).optional().nullable(),
+});
+
+export const sleepQuerySchema = z.object({
+  startDate: validTs('startDate').optional(),
+  endDate: validTs('endDate').optional(),
+  from: validTs('from').optional(),
+  to: validTs('to').optional(),
+  recordType: z.enum([...SLEEP_RECORD_TYPES, 'ALL']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  range: z.enum(['7d', '30d']).default('7d'),
+  timezone: z.string().max(60).default('UTC'),
+});
+
+export const sleepGoalSchema = z.object({
+  targetMinutes: z.number().int('Target must be a whole number of minutes').min(60, 'Sleep goal must be at least 60 minutes').max(1440, 'Sleep goal cannot exceed 1440 minutes').default(480),
+  effectiveFrom: validTs('effectiveFrom').optional(),
   notes: z.string().max(1000).optional().nullable(),
 });
 
