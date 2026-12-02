@@ -1,0 +1,724 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+  CONTENT_ADMIN
+  MODERATOR
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Visibility {
+  PRIVATE
+  COMMUNITY
+  PUBLIC
+}
+
+enum Severity {
+  MILD
+  MODERATE
+  SEVERE
+  CRITICAL
+}
+
+enum FollowUpStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  FOLLOW_UP_REQUIRED
+}
+
+enum Mood {
+  GREAT
+  GOOD
+  NEUTRAL
+  TIRED
+  PAIN
+  UNWELL
+}
+
+enum GoalCategory {
+  FITNESS
+  NUTRITION
+  MENTAL
+  SLEEP
+  RECOVERY
+  GENERAL
+}
+
+enum DocumentCategory {
+  LAB_REPORT
+  PRESCRIPTION
+  SCAN_IMAGING
+  DISCHARGE_SUMMARY
+  VACCINATION
+  OTHER
+}
+
+enum NotificationType {
+  SYSTEM
+  COMMUNITY
+  APPOINTMENT_REMINDER
+  GOAL_REMINDER
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
+enum ReactionType {
+  LIKE
+  SUPPORT
+  HELPFUL
+  CARE
+}
+
+model User {
+  id            String      @id @default(uuid())
+  email         String      @unique
+  passwordHash  String
+  name          String
+  role          Role        @default(USER)
+  status        UserStatus  @default(ACTIVE)
+  avatar        String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  profile             Profile?
+  healthJourney       HealthJourney?
+  symptoms            Symptom[]
+  medicines           Medicine[]
+  appointments        Appointment[]
+  journalEntries      JournalEntry[]
+  goals               HealthGoal[]
+  documents           HealthDocument[]
+  articleBookmarks    ArticleBookmark[]
+  communityMemberships CommunityMember[]
+  posts               Post[]
+  comments            Comment[]
+  reactions           Reaction[]
+  postBookmarks       PostBookmark[]
+  notifications       Notification[]
+  reportsSubmitted    Report[]            @relation("UserReports")
+  moderationActions   ModerationAction[]  @relation("ModeratorActions")
+  auditLogs           AuditLog[]
+  authoredArticles    HealthArticle[]     @relation("AuthoredArticles")
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  measurements        HealthMeasurement[]
+  customFoods         FoodItem[]          @relation("UserCustomFoods")
+  nutritionEntries    NutritionEntry[]
+  nutritionGoal       NutritionGoal?
+  waterIntakes        WaterIntake[]
+  hydrationGoal       HydrationGoal?
+  sleepRecords        SleepRecord[]
+  medicationLogs      MedicationLog[]
+  healthReports       HealthReport[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+model Profile {
+  id                String    @id @default(uuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio               String?
+  dateOfBirth       DateTime?
+  gender            String?
+  bloodGroup        String?
+  emergencyContact  String?
+  preferredTopics   String?   // JSON string of topics
+  healthInterests   String?   // JSON string of interests
+  location          String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model HealthCategory {
+  id           String          @id @default(uuid())
+  name         String          @unique
+  slug         String          @unique
+  description  String
+  icon         String?
+  displayOrder Int             @default(0)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  articles     HealthArticle[]
+
+  @@index([slug])
+}
+
+model HealthArticle {
+  id                String          @id @default(uuid())
+  title             String
+  slug              String          @unique
+  excerpt           String
+  content           String          @db.Text
+  featuredImage     String?
+  categoryId        String
+  category          HealthCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  authorId          String
+  author            User            @relation("AuthoredArticles", fields: [authorId], references: [id], onDelete: Restrict)
+  reviewerName      String?
+  publicationStatus ArticleStatus   @default(PUBLISHED)
+  lastReviewedAt    DateTime?
+  references        String?         @db.Text
+  readTimeMinutes   Int             @default(5)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  bookmarks         ArticleBookmark[]
+
+  @@index([slug])
+  @@index([categoryId])
+  @@index([publicationStatus])
+}
+
+model ArticleBookmark {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId String
+  article   HealthArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([userId, articleId])
+  @@index([userId])
+}
+
+model Community {
+  id          String            @id @default(uuid())
+  name        String            @unique
+  slug        String            @unique
+  description String            @db.Text
+  category    String
+  icon        String?
+  rules       String?           @db.Text
+  isPrivate   Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  members     CommunityMember[]
+  posts       Post[]
+
+  @@index([slug])
+}
+
+model CommunityMember {
+  id          String    @id @default(uuid())
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        String    @default("MEMBER") // MEMBER or MODERATOR
+  joinedAt    DateTime  @default(now())
+
+  @@unique([communityId, userId])
+  @@index([userId])
+  @@index([communityId])
+}
+
+model Post {
+  id          String        @id @default(uuid())
+  title       String
+  content     String        @db.Text
+  communityId String
+  community   Community     @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  isAnonymous Boolean       @default(false)
+  visibility  Visibility    @default(PUBLIC)
+  isPinned    Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  comments    Comment[]
+  reactions   Reaction[]
+  bookmarks   PostBookmark[]
+
+  @@index([communityId])
+  @@index([authorId])
+  @@index([createdAt])
+}
+
+model Comment {
+  id          String      @id @default(uuid())
+  content     String      @db.Text
+  postId      String
+  post        Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId    String?
+  parent      Comment?    @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     Comment[]   @relation("CommentReplies")
+  isAnonymous Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  reactions   Reaction[]
+
+  @@index([postId])
+  @@index([authorId])
+  @@index([parentId])
+}
+
+model Reaction {
+  id        String        @id @default(uuid())
+  type      ReactionType  @default(LIKE)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId    String?
+  post      Post?         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId String?
+  comment   Comment?      @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([userId, postId, type])
+  @@unique([userId, commentId, type])
+  @@index([postId])
+  @@index([commentId])
+}
+
+model PostBookmark {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId    String
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, postId])
+  @@index([userId])
+}
+
+model HealthJourney {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  overview       String?   @db.Text
+  bloodGroup     String?
+  allergies      String?   @db.Text
+  emergencyNotes String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model Symptom {
+  id            String     @id @default(uuid())
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?    @db.Text
+  severity      Severity   @default(MILD)
+  severityScore Int?       @default(5)
+  bodyLocation  String?
+  onsetDate     DateTime
+  endDate       DateTime?
+  duration      String?
+  frequency     String?
+  triggers      String?    @db.Text
+  status        String     @default("ACTIVE") // ACTIVE, IMPROVING, RESOLVED
+  notes         String?    @db.Text
+  visibility    Visibility @default(PRIVATE)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([userId])
+  @@index([onsetDate])
+  @@index([userId, onsetDate])
+  @@index([status])
+}
+
+model Medicine {
+  id                String          @id @default(uuid())
+  userId            String
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String
+  purpose           String
+  dosage            String
+  frequency         String?
+  scheduledTimes    String?         // JSON array of times e.g. ["08:00", "20:00"]
+  prescribingDoctor String?
+  startDate         DateTime
+  endDate           DateTime?
+  sideEffects       String?         @db.Text
+  notes             String?         @db.Text
+  isActive          Boolean         @default(true)
+  visibility        Visibility      @default(PRIVATE)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  medicationLogs    MedicationLog[]
+
+  @@index([userId])
+  @@index([isActive])
+}
+
+model Appointment {
+  id               String           @id @default(uuid())
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doctorName       String
+  clinicOrHospital String
+  appointmentDate  DateTime
+  appointmentTime  String
+  reason           String
+  notes            String?          @db.Text
+  followUpStatus   FollowUpStatus   @default(SCHEDULED)
+  visibility       Visibility       @default(PRIVATE)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  documents        HealthDocument[]
+
+  @@index([userId])
+  @@index([appointmentDate])
+}
+
+model JournalEntry {
+  id            String     @id @default(uuid())
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entryDate     DateTime
+  mood          Mood       @default(GOOD)
+  title         String
+  content       String     @db.Text
+  wellnessNotes String?    @db.Text
+  visibility    Visibility @default(PRIVATE)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([userId])
+  @@index([entryDate])
+}
+
+model HealthGoal {
+  id          String       @id @default(uuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?      @db.Text
+  category    GoalCategory @default(GENERAL)
+  targetDate  DateTime?
+  progress    Int          @default(0)
+  isCompleted Boolean      @default(false)
+  completedAt DateTime?
+  visibility  Visibility   @default(PRIVATE)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([isCompleted])
+}
+
+model HealthDocument {
+  id                String           @id @default(uuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title             String
+  description       String?          @db.Text
+  category          DocumentCategory @default(OTHER)
+  fileUrl           String
+  fileType          String
+  fileSize          Int
+  documentDate      DateTime?
+  tags              String?          // comma separated tags
+  facilityName      String?          // hospital or lab name
+  appointmentId     String?
+  appointment       Appointment?     @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  relatedRecordType String?          // SYMPTOM, MEDICINE, MEASUREMENT
+  relatedRecordId   String?
+  visibility        Visibility       @default(PRIVATE)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([userId])
+  @@index([category])
+  @@index([appointmentId])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType @default(SYSTEM)
+  isRead    Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+model Report {
+  id              String       @id @default(uuid())
+  reporterId      String
+  reporter        User         @relation("UserReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType      String       // POST, COMMENT, USER
+  targetId        String
+  reason          String       @db.Text
+  status          ReportStatus @default(PENDING)
+  resolutionNotes String?      @db.Text
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([reporterId])
+  @@index([status])
+  @@index([targetType, targetId])
+}
+
+model ModerationAction {
+  id          String   @id @default(uuid())
+  moderatorId String
+  moderator   User     @relation("ModeratorActions", fields: [moderatorId], references: [id], onDelete: Cascade)
+  actionType  String   // REMOVE_POST, REMOVE_COMMENT, SUSPEND_USER, WARN_USER, APPROVE_CONTENT
+  targetType  String
+  targetId    String
+  reason      String   @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([moderatorId])
+  @@index([actionType])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  ipAddress  String?
+  details    String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model HealthMeasurement {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           String   // WEIGHT, HEIGHT, BLOOD_PRESSURE, HEART_RATE, BODY_TEMPERATURE, BLOOD_GLUCOSE, SPO2, WAIST_CIRCUMFERENCE
+  value          Float    // Main numeric value (or systolic for blood pressure)
+  secondaryValue Float?   // Secondary numeric value (e.g., diastolic for blood pressure)
+  unit           String   // kg, lbs, cm, in, mmHg, BPM, °C, °F, mg/dL, mmol/L, %
+  systolic       Float?   // for blood pressure (kept for backward compatibility)
+  diastolic      Float?   // for blood pressure (kept for backward compatibility)
+  context        String?  // fasting, before_meal, after_meal, random, resting, post_workout
+  recordedAt     DateTime
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+  @@index([type])
+  @@index([recordedAt])
+  @@index([userId, recordedAt])
+  @@index([userId, type, recordedAt])
+}
+
+model FoodItem {
+  id               String           @id @default(uuid())
+  userId           String?          // null for library items, user id for custom items
+  user             User?            @relation("UserCustomFoods", fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  category         String?          // Grains, Dairy, Legumes, Fruits, Vegetables, etc.
+  servingUnit      String           // e.g. 1 piece, 1 bowl, 100g, 1 cup
+  servingSize      Float            @default(1)
+  calories         Float
+  protein          Float
+  carbohydrates    Float
+  fat              Float
+  fiber            Float            @default(0)
+  isVerified       Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  nutritionEntries NutritionEntry[]
+
+  @@index([userId])
+  @@index([name])
+}
+
+model NutritionEntry {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  foodItemId   String?
+  foodItem     FoodItem? @relation(fields: [foodItemId], references: [id], onDelete: SetNull)
+  foodName     String
+  quantity     Float     @default(1)
+  servingUnit  String
+  mealCategory String    // BREAKFAST, MORNING_SNACK, LUNCH, EVENING_SNACK, DINNER, OTHER
+  calories     Float
+  protein      Float
+  carbohydrates Float
+  fat          Float
+  fiber        Float     @default(0)
+  date         DateTime
+  notes        String?   @db.Text
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([date])
+  @@index([userId, date])
+  @@index([mealCategory])
+}
+
+model NutritionGoal {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  calorieTarget Float?   @default(2000)
+  proteinTarget Float?   @default(60)
+  carbTarget    Float?   @default(250)
+  fatTarget     Float?   @default(60)
+  fiberTarget   Float?   @default(30)
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model WaterIntake {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountMl     Int
+  beverageType String   @default("WATER")
+  date         DateTime
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([date])
+  @@index([userId, date])
+}
+
+model HydrationGoal {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dailyTargetMl Int      @default(2000)
+  isDisabled    Boolean  @default(false)
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model SleepRecord {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bedtime         DateTime
+  wakeTime        DateTime
+  durationMinutes Int
+  quality         String   // VERY_POOR, POOR, AVERAGE, GOOD, EXCELLENT
+  nightAwakenings Int      @default(0)
+  isNap           Boolean  @default(false)
+  date            DateTime
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+  @@index([date])
+  @@index([userId, date])
+}
+
+model MedicationLog {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medicineId    String
+  medicine      Medicine  @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  scheduledDate DateTime
+  scheduledTime String?   // e.g. "08:00"
+  takenAt       DateTime?
+  status        String    @default("PENDING") // TAKEN, MISSED, SKIPPED, PENDING
+  notes         String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([userId, medicineId, scheduledDate, scheduledTime])
+  @@index([userId])
+  @@index([scheduledDate])
+  @@index([userId, scheduledDate])
+  @@index([medicineId])
+}
+
+model HealthReport {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title            String
+  dateFrom         DateTime
+  dateTo           DateTime
+  includedSections String   @db.Text // JSON string array of section names
+  format           String   @default("JSON") // JSON, CSV, PDF
+  notes            String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}

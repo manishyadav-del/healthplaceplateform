@@ -1,0 +1,121 @@
+import { NextResponse } from 'next/server';
+import prisma from '@/lib/db';
+import { getSessionUser } from '@/lib/auth';
+import { storage } from '@/lib/storage';
+
+export async function GET(request) {
+  try {
+    const user = await getSessionUser();
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { searchParams } = new URL(request.url);
+    const category = searchParams.get('category');
+    const search = searchParams.get('search');
+
+    const where = { userId: user.id };
+    if (category && category !== 'ALL') {
+      where.category = category;
+    }
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
+        { facilityName: { contains: search, mode: 'insensitive' } },
+        { tags: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    const documents = await prisma.healthDocument.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        appointment: {
+          select: { doctorName: true, clinicOrHospital: true, appointmentDate: true },
+        },
+      },
+    });
+
+    const formatted = documents.map((doc) => ({
+      ...doc,
+      downloadUrl: `/api/journey/documents/${doc.id}/download`,
+    }));
+
+    return NextResponse.json(
+      { documents: formatted },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (error) {
+    console.error('Fetch documents error:', error);
+    return NextResponse.json({ error: 'Failed to retrieve documents' }, { status: 500 });
+  }
+}
+
+export async function POST(request) {
+  try {
+    const user = await getSessionUser();
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const formData = await request.formData();
+    const file = formData.get('file');
+    const title = formData.get('title');
+    const description = formData.get('description');
+    const category = formData.get('category') || 'OTHER';
+    const documentDate = formData.get('documentDate');
+    const facilityName = formData.get('facilityName');
+    const tags = formData.get('tags');
+    const appointmentId = formData.get('appointmentId');
+    const relatedRecordType = formData.get('relatedRecordType');
+    const relatedRecordId = formData.get('relatedRecordId');
+    const visibility = formData.get('visibility') || 'PRIVATE';
+
+    if (!file || typeof file === 'string') {
+      return NextResponse.json({ error: 'A valid document file is required' }, { status: 400 });
+    }
+
+    if (!title || title.trim().length === 0) {
+      return NextResponse.json({ error: 'Document title is required' }, { status: 400 });
+    }
+
+    // Convert file to Buffer
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    // Save using private vault storage abstraction
+    const saved = await storage.saveFile(buffer, file.name, file.type);
+
+    const document = await prisma.healthDocument.create({
+      data: {
+        userId: user.id,
+        title: title.trim(),
+        description: description ? description.trim() : null,
+        category,
+        fileUrl: saved.filename,
+        fileType: file.type,
+        fileSize: saved.size,
+        documentDate: documentDate ? new Date(documentDate) : new Date(),
+        facilityName: facilityName ? facilityName.trim() : null,
+        tags: tags ? tags.trim() : null,
+        appointmentId: appointmentId || null,
+        relatedRecordType: relatedRecordType || null,
+        relatedRecordId: relatedRecordId || null,
+        visibility,
+      },
+    });
+
+    return NextResponse.json(
+      {
+        document: {
+          ...document,
+          downloadUrl: `/api/journey/documents/${document.id}/download`,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error('Document upload error:', error);
+    return NextResponse.json(
+      { error: error.message || 'Failed to upload document' },
+      { status: 500 }
+    );
+  }
+}
