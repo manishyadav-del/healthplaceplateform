@@ -49,16 +49,17 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Support */}
+          {/* Support & Legal */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#17251E] mb-3">
-              Support
+              Support &amp; Legal
             </h4>
             <ul className="space-y-2 text-xs text-[#718078]">
-              <li><Link href="/about" className="hover:text-[#124B35]">About Us</Link></li>
-              <li><Link href="/contact" className="hover:text-[#124B35]">Contact Us</Link></li>
+              <li><Link href="/about" className="hover:text-[#124B35]">About</Link></li>
+              <li><Link href="/contact" className="hover:text-[#124B35]">Contact</Link></li>
               <li><Link href="/privacy" className="hover:text-[#124B35]">Privacy Policy</Link></li>
-              <li><Link href="/terms" className="hover:text-[#124B35]">Terms of Service</Link></li>
+              <li><Link href="/terms" className="hover:text-[#124B35]">Terms and Conditions</Link></li>
+              <li><Link href="/disclaimer" className="hover:text-[#124B35]">Health Disclaimer</Link></li>
             </ul>
           </div>
 

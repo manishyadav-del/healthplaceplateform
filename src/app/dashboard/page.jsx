@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
+import { Badge, SeverityBadge, StatusBadge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -26,6 +26,8 @@ import {
   TrendingDown,
   Clock,
   ArrowRight,
+  Pill,
+  BookOpen,
 } from 'lucide-react';
 
 const QUICK_ACTIONS = [
@@ -47,6 +49,8 @@ function formatShortDate(d) {
 export default function DashboardPage() {
   const [overview, setOverview] = useState(null);
   const [timeSeries, setTimeSeries] = useState([]);
+  const [analyticsStats, setAnalyticsStats] = useState(null);
+  const [articles, setArticles] = useState([]);
   const [days, setDays] = useState(7);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,9 +59,10 @@ export default function DashboardPage() {
     setError('');
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      const [ovRes, chRes] = await Promise.all([
+      const [ovRes, chRes, artRes] = await Promise.all([
         fetch(`/api/dashboard/overview?timezone=${encodeURIComponent(tz)}`, { cache: 'no-store' }),
-        fetch(`/api/dashboard/charts?days=${selectedDays}&timezone=${encodeURIComponent(tz)}`, { cache: 'no-store' }),
+        fetch(`/api/dashboard/analytics?range=${selectedDays}d&timezone=${encodeURIComponent(tz)}`, { cache: 'no-store' }),
+        fetch('/api/health/articles?limit=3', { cache: 'no-store' }),
       ]);
       if (!ovRes.ok) throw new Error('Unable to load dashboard overview');
       const ovJson = await ovRes.json();
@@ -66,6 +71,11 @@ export default function DashboardPage() {
       if (chRes.ok) {
         const chJson = await chRes.json();
         setTimeSeries(chJson.timeSeries || []);
+        setAnalyticsStats(chJson.stats || null);
+      }
+      if (artRes.ok) {
+        const artJson = await artRes.json();
+        setArticles(artJson.articles || []);
       }
     } catch (err) {
       setError(err.message || 'Failed to load dashboard.');
@@ -168,6 +178,9 @@ export default function DashboardPage() {
   const activeGoals = overview.activeGoals || [];
   const upcomingAppointments = overview.upcomingAppointments || [];
   const recentActivity = overview.recentActivity || [];
+  const recentSymptoms = overview.recentSymptoms || [];
+  const activeMedicines = overview.activeMedicines || [];
+  const recentDocuments = overview.recentDocuments || [];
 
   return (
     <DashboardLayout>
@@ -287,6 +300,28 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               <DashboardCharts timeSeries={timeSeries} />
+              {analyticsStats && (
+                <div className="mt-4 pt-4 border-t border-[#E5ECE7] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="p-2.5 rounded-lg bg-[#F7F9F7]">
+                    <div className="text-[#718078]">Symptoms ({days}d)</div>
+                    <div className="font-bold text-[#17251E]">{analyticsStats.totalSymptoms ?? 0}</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#F7F9F7]">
+                    <div className="text-[#718078]">Med Adherence</div>
+                    <div className="font-bold text-[#124B35]">{analyticsStats.overallAdherence ?? 100}%</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#F7F9F7]">
+                    <div className="text-[#718078]">Avg Sleep</div>
+                    <div className="font-bold text-[#17251E]">
+                      {analyticsStats.avgSleep ? `${analyticsStats.avgSleep} hrs` : '—'}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#F7F9F7]">
+                    <div className="text-[#718078]">Hydration Goal Days</div>
+                    <div className="font-bold text-[#1D7650]">{analyticsStats.waterGoalsMetDays ?? 0}</div>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -393,6 +428,153 @@ export default function DashboardPage() {
                         </div>
                       </div>
                       <Badge variant="primary">{formatShortDate(apt.appointmentDate)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Recent Symptoms, Active Medications, Recent Documents & Published Articles */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Recent Symptoms</CardTitle>
+                <CardDescription>Logged observations (non-diagnostic)</CardDescription>
+              </div>
+              <Link href="/dashboard/symptoms" className="text-xs font-semibold text-[#1D7650] hover:underline">
+                Manage
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {recentSymptoms.length === 0 ? (
+                <div className="text-center py-5 space-y-2">
+                  <p className="text-xs text-[#718078]">No symptoms recorded.</p>
+                  <Link href="/dashboard/symptoms">
+                    <Button size="sm" variant="outline">Log Symptom</Button>
+                  </Link>
+                </div>
+              ) : (
+                <ul className="divide-y divide-[#E5ECE7]">
+                  {recentSymptoms.slice(0, 4).map((sym) => (
+                    <li key={sym.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#17251E] truncate">{sym.name}</div>
+                        <div className="text-[#718078]">{formatShortDate(sym.onsetDate)}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <SeverityBadge severity={sym.severity} />
+                        <StatusBadge status={sym.status} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Active Medications</CardTitle>
+                <CardDescription>User-recorded medicines and schedules</CardDescription>
+              </div>
+              <Link href="/dashboard/medications" className="text-xs font-semibold text-[#1D7650] hover:underline">
+                Manage
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {activeMedicines.length === 0 ? (
+                <div className="text-center py-5 space-y-2">
+                  <p className="text-xs text-[#718078]">No active medications tracked.</p>
+                  <Link href="/dashboard/medications">
+                    <Button size="sm" variant="outline">Add Medication</Button>
+                  </Link>
+                </div>
+              ) : (
+                <ul className="divide-y divide-[#E5ECE7]">
+                  {activeMedicines.slice(0, 4).map((med) => (
+                    <li key={med.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Pill className="w-3.5 h-3.5 text-[#1D7650] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#17251E] truncate">{med.name}</div>
+                          <div className="text-[#718078] truncate">
+                            {med.dosage} • {med.frequency}
+                          </div>
+                        </div>
+                      </div>
+                      <Badge variant="success">Active</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Recently Added Documents</CardTitle>
+                <CardDescription>Stored in your private document vault</CardDescription>
+              </div>
+              <Link href="/dashboard/documents" className="text-xs font-semibold text-[#1D7650] hover:underline">
+                Open Vault
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {recentDocuments.length === 0 ? (
+                <div className="text-center py-5 space-y-2">
+                  <p className="text-xs text-[#718078]">No medical documents uploaded yet.</p>
+                  <Link href="/dashboard/documents">
+                    <Button size="sm" variant="outline">Upload Document</Button>
+                  </Link>
+                </div>
+              ) : (
+                <ul className="divide-y divide-[#E5ECE7]">
+                  {recentDocuments.slice(0, 4).map((doc) => (
+                    <li key={doc.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#17251E] truncate">{doc.title}</div>
+                        <div className="text-[#718078]">{formatShortDate(doc.createdAt)}</div>
+                      </div>
+                      <Badge variant="primary">{doc.category}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Published Health Articles</CardTitle>
+                <CardDescription>Clinically reviewed educational guides</CardDescription>
+              </div>
+              <Link href="/dashboard/articles" className="text-xs font-semibold text-[#1D7650] hover:underline">
+                Library
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {articles.length === 0 ? (
+                <p className="text-xs text-[#718078] py-4 text-center">No published articles available.</p>
+              ) : (
+                <ul className="divide-y divide-[#E5ECE7]">
+                  {articles.map((art) => (
+                    <li key={art.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <Link
+                        href={`/dashboard/articles/${art.slug}`}
+                        className="flex items-center gap-2 min-w-0 hover:text-[#124B35]"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-[#1D7650] shrink-0" />
+                        <span className="font-semibold text-[#17251E] truncate">{art.title}</span>
+                      </Link>
+                      <Badge variant="primary">{art.category?.name || 'Guide'}</Badge>
                     </li>
                   ))}
                 </ul>

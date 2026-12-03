@@ -23,6 +23,7 @@ const JOURNEY_TABS = [
   { id: 'appointments', label: 'Appointments' },
   { id: 'journal', label: 'Journal' },
   { id: 'documents', label: 'Documents' },
+  { id: 'goals', label: 'Health Goals' },
 ];
 
 export default function HealthJourneyPage() {
@@ -68,6 +69,7 @@ export default function HealthJourneyPage() {
       appointments: ['/api/journey/appointments', 'appointments'],
       journal: ['/api/journey/journal?limit=15', 'entries'],
       documents: ['/api/journey/documents', 'documents'],
+      goals: ['/api/journey/goals', 'goals'],
     };
     if (!endpointMap[activeTab]) return;
     const [url, key] = endpointMap[activeTab];

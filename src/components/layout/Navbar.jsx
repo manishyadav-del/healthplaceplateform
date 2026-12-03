@@ -52,7 +52,7 @@ export function Navbar() {
 
   const navLinks = [
     { href: '/', label: 'Home' },
-    { href: '/health', label: 'Articles' },
+    { href: '/health', label: 'Health Articles' },
     { href: '/communities', label: 'Communities' },
     { href: '/about', label: 'About' },
     { href: '/contact', label: 'Contact' },
