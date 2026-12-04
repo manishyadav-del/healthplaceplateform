@@ -3,6 +3,9 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
 import { storage } from '@/lib/storage';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 async function handleGET(request) {
   try {
@@ -12,6 +15,9 @@ async function handleGET(request) {
     const { searchParams } = new URL(request.url);
     const category = searchParams.get('category');
     const search = searchParams.get('search');
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10) || 50));
+    const skip = (page - 1) * limit;
 
     const where = { userId: user.id };
     if (category && category !== 'ALL') {
@@ -26,15 +32,20 @@ async function handleGET(request) {
       ];
     }
 
-    const documents = await prisma.healthDocument.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        appointment: {
-          select: { doctorName: true, clinicOrHospital: true, appointmentDate: true },
+    const [documents, total] = await Promise.all([
+      prisma.healthDocument.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+        include: {
+          appointment: {
+            select: { doctorName: true, clinicOrHospital: true, appointmentDate: true },
+          },
         },
-      },
-    });
+      }),
+      prisma.healthDocument.count({ where }),
+    ]);
 
     const formatted = documents.map((doc) => ({
       ...doc,
@@ -42,7 +53,15 @@ async function handleGET(request) {
     }));
 
     return NextResponse.json(
-      { documents: formatted },
+      {
+        documents: formatted,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
@@ -55,6 +74,9 @@ async function handlePOST(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const rl = checkRateLimit(`documents:upload:${user.id}`, 30, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
 
     const formData = await request.formData();
     const file = formData.get('file');
@@ -75,6 +97,10 @@ async function handlePOST(request) {
 
     if (!title || title.trim().length === 0) {
       return NextResponse.json({ error: 'Document title is required' }, { status: 400 });
+    }
+
+    if (typeof file.size === 'number' && file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json({ error: 'File exceeds the 10MB size limit.' }, { status: 400 });
     }
 
     // Verify appointment ownership if appointmentId is provided (IDOR prevention)

@@ -32,8 +32,20 @@ export async function GET(request, { params }) {
       },
     });
 
-    if (!post) {
+    if (!post || post.moderationStatus === 'REMOVED') {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+
+    if (post.community?.isPrivate) {
+      if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      const member = await prisma.communityMember.findUnique({
+        where: { communityId_userId: { communityId: post.communityId, userId: user.id } },
+      });
+      if (!member) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
     }
 
     const isAuthor = user && user.id === post.authorId;

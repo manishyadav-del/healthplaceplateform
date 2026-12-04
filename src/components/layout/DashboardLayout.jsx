@@ -7,6 +7,8 @@ import {
   LayoutDashboard,
   Compass,
   Activity,
+  Heart,
+  Leaf,
   HeartPulse,
   Apple,
   Droplets,
@@ -168,12 +170,13 @@ export function DashboardLayout({ children }) {
       >
         <div className="h-16 px-4 border-b border-[#E5ECE7] flex items-center justify-between gap-2 shrink-0">
           <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#124B35] text-white flex items-center justify-center shrink-0">
-              <HeartPulse className="w-4 h-4" />
+            <div className="relative w-8 h-8 rounded-xl bg-[#E8F5E9] border border-[#C5E1C8] text-[#124B35] flex items-center justify-center shrink-0">
+              <Heart className="w-4 h-4 fill-[#1D7650] text-[#1D7650]" />
+              <Leaf className="w-2.5 h-2.5 text-[#124B35] absolute -top-0.5 -right-0.5" />
             </div>
             {!collapsed && (
-              <span className="font-bold text-[#17251E] text-base tracking-tight truncate">
-                Health<span className="text-[#1D7650]">Platform</span>
+              <span className="font-extrabold text-[#124B35] text-base tracking-tight truncate">
+                HealthHub
               </span>
             )}
           </Link>

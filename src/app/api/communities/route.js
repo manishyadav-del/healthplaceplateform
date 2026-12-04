@@ -14,6 +14,9 @@ async function handleGET(request) {
     const category = searchParams.get('category');
     const sort = searchParams.get('sort') || 'az';
     const myCommunitiesOnly = searchParams.get('my') === 'true';
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10) || 50));
+    const skip = (page - 1) * limit;
 
     const where = {};
     if (search) {
@@ -39,21 +42,26 @@ async function handleGET(request) {
       orderBy = { updatedAt: 'desc' };
     }
 
-    const communities = await prisma.community.findMany({
-      where,
-      orderBy,
-      include: {
-        _count: {
-          select: { members: true, posts: true },
+    const [communities, total] = await Promise.all([
+      prisma.community.findMany({
+        where,
+        orderBy,
+        skip,
+        take: limit,
+        include: {
+          _count: {
+            select: { members: true, posts: true },
+          },
+          members: user
+            ? {
+                where: { userId: user.id },
+                select: { role: true, joinedAt: true },
+              }
+            : false,
         },
-        members: user
-          ? {
-              where: { userId: user.id },
-              select: { role: true, joinedAt: true },
-            }
-          : false,
-      },
-    });
+      }),
+      prisma.community.count({ where }),
+    ]);
 
     let selectedTopics = [];
     if (sort === 'recommended' && user) {
@@ -95,7 +103,22 @@ async function handleGET(request) {
       formatted = formatted.sort((a, b) => Number(b.isRecommended) - Number(a.isRecommended));
     }
 
-    return NextResponse.json({ communities: formatted });
+    return NextResponse.json(
+      {
+        communities: formatted,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      },
+      {
+        headers: {
+          'Cache-Control': user ? 'private, no-store' : 'public, s-maxage=30, stale-while-revalidate=120',
+        },
+      }
+    );
   } catch (error) {
     console.error('Fetch communities error:', error);
     return NextResponse.json({ error: 'Failed to retrieve communities' }, { status: 500 });

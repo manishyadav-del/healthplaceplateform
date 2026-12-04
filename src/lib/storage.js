@@ -1,4 +1,6 @@
 import fs from 'fs/promises';
+import fsSync from 'fs';
+import { Readable } from 'stream';
 import path from 'path';
 import crypto from 'crypto';
 
@@ -98,6 +100,22 @@ class PrivateVaultStorageProvider {
     const sanitized = path.basename(filename);
     const filePath = path.join(this.vaultDir, sanitized);
     return fs.readFile(filePath);
+  }
+
+  async getFileStats(filename) {
+    const sanitized = path.basename(filename);
+    const filePath = path.join(this.vaultDir, sanitized);
+    return fs.stat(filePath);
+  }
+
+  getFileStream(filename, { start, end } = {}) {
+    const sanitized = path.basename(filename);
+    const filePath = path.join(this.vaultDir, sanitized);
+    const opts = {};
+    if (typeof start === 'number') opts.start = start;
+    if (typeof end === 'number') opts.end = end;
+    const nodeStream = fsSync.createReadStream(filePath, opts);
+    return Readable.toWeb(nodeStream);
   }
 
   async deleteFile(filename) {

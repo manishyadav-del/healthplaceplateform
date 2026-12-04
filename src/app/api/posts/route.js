@@ -27,7 +27,20 @@ async function handleGET(request) {
     };
 
     if (communitySlug) {
+      const targetComm = await prisma.community.findUnique({
+        where: { slug: communitySlug },
+        select: { id: true, isPrivate: true },
+      });
+      if (targetComm?.isPrivate) {
+        if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        const member = await prisma.communityMember.findUnique({
+          where: { communityId_userId: { communityId: targetComm.id, userId: user.id } },
+        });
+        if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
       where.community = { slug: communitySlug };
+    } else {
+      where.community = { isPrivate: false };
     }
 
     if (postType && POST_TYPES.includes(postType)) {
@@ -124,15 +137,22 @@ async function handleGET(request) {
       formatted.sort((a, b) => b.engagementScore - a.engagementScore);
     }
 
-    return NextResponse.json({
-      posts: formatted,
-      pagination: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+    return NextResponse.json(
+      {
+        posts: formatted,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
       },
-    });
+      {
+        headers: {
+          'Cache-Control': user ? 'private, no-store' : 'public, s-maxage=15, stale-while-revalidate=60',
+        },
+      }
+    );
   } catch (error) {
     console.error('Fetch posts error:', error);
     return NextResponse.json({ error: 'Failed to retrieve posts' }, { status: 500 });

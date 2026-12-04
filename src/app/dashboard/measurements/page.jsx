@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import {
   HeartPulse,
   Scale,
@@ -27,7 +28,14 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { HealthTrackingTabs } from '@/components/tracking/HealthTrackingTabs';
-import { MeasurementCharts } from '@/components/measurements/MeasurementCharts';
+
+const MeasurementCharts = dynamic(
+  () => import('@/components/measurements/MeasurementCharts').then((m) => m.MeasurementCharts),
+  {
+    ssr: false,
+    loading: () => <div className="h-[260px] animate-pulse rounded-2xl bg-slate-100" />,
+  }
+);
 import { formatDate, formatDateTime } from '@/lib/utils';
 
 const MEASUREMENT_TYPES = [

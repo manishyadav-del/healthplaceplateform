@@ -45,7 +45,7 @@ export default function HealthJourneyPage() {
       setOverview(await ovRes.json());
       if (tlRes.ok) {
         const tlJson = await tlRes.json();
-        setTimeline(tlJson.events || []);
+        setTimeline(tlJson.timeline || tlJson.events || []);
       }
     } catch (e) {
       setError(e.message);
@@ -183,7 +183,9 @@ export default function HealthJourneyPage() {
                       <div>
                         <span className="font-bold text-[#124B35] uppercase mr-2">{ev.type}</span>
                         <span className="font-semibold text-[#17251E]">{ev.title}</span>
-                        {ev.summary && <p className="text-[#718078] mt-0.5">{ev.summary}</p>}
+                        {(ev.description || ev.summary) && (
+                          <p className="text-[#718078] mt-0.5">{ev.description || ev.summary}</p>
+                        )}
                       </div>
                       <span className="text-[#718078] shrink-0">
                         {new Date(ev.date || ev.timestamp).toLocaleDateString()}

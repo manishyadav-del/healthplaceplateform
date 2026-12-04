@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Moon,
   Plus,
@@ -17,7 +18,14 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { HealthTrackingTabs } from '@/components/tracking/HealthTrackingTabs';
-import { SleepCharts } from '@/components/sleep/SleepCharts';
+
+const SleepCharts = dynamic(
+  () => import('@/components/sleep/SleepCharts').then((m) => m.SleepCharts),
+  {
+    ssr: false,
+    loading: () => <div className="h-[260px] animate-pulse rounded-2xl bg-slate-100" />,
+  }
+);
 import { calculateSleepDurationMinutes } from '@/lib/sleepCalc';
 import { formatDate } from '@/lib/utils';
 

@@ -49,6 +49,7 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       community: {
         ...community,
+        members: community.isPrivate && !isMember ? [] : community.members,
         isMember,
         memberRole,
       },

@@ -33,73 +33,163 @@ async function handleGET(request) {
     const waterWindowStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const waterWindowEnd = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    // 1. User Profile & Health Journey Info
-    const profile = await prisma.profile.findUnique({
-      where: { userId: user.id },
-    });
-
-    const journey = await prisma.healthJourney.findUnique({
-      where: { userId: user.id },
-    });
-
-    // 2. Comprehensive Health Measurement Summary (latest, previous, counts)
-    const measurementSummary = await getUserMeasurementSummary(user.id);
-    const latestWeight = measurementSummary.byType.WEIGHT?.latest || null;
-    const latestBP = measurementSummary.byType.BLOOD_PRESSURE?.latest || null;
-    const latestGlucose = measurementSummary.byType.BLOOD_GLUCOSE?.latest || null;
-    const latestHeartRate = measurementSummary.byType.HEART_RATE?.latest || null;
-
-    // 3. Active Symptoms
-    const recentSymptoms = await prisma.symptom.findMany({
-      where: { userId: user.id },
-      orderBy: { onsetDate: 'desc' },
-      take: 4,
-    });
-
-    // 4. Active Medicines
-    const activeMedicines = await prisma.medicine.findMany({
-      where: { userId: user.id, isActive: true },
-      orderBy: { startDate: 'desc' },
-      take: 4,
-    });
-
-    // 5. Upcoming Appointments
-    const upcomingAppointments = await prisma.appointment.findMany({
-      where: {
-        userId: user.id,
-        appointmentDate: { gte: todayStart },
-      },
-      orderBy: { appointmentDate: 'asc' },
-      take: 3,
-    });
-
-    // 6. Today's Water Intake & Goal (Plain water vs other beverages, timezone-aware)
-    const [waterWindowEntries, hydrationGoal] = await Promise.all([
+    // Execute all independent user queries in parallel to eliminate sequential DB waterfalls
+    const [
+      profile,
+      journey,
+      measurementSummary,
+      recentSymptoms,
+      activeMedicines,
+      upcomingAppointments,
+      waterWindowEntries,
+      hydrationGoal,
+      todayNutritionEntries,
+      nutritionGoal,
+      recentSleepRecords,
+      sleepGoal,
+      activeGoals,
+      unreadNotifications,
+      recentDocuments,
+      recentActivityData,
+    ] = await Promise.all([
+      prisma.profile.findUnique({ where: { userId: user.id } }),
+      prisma.healthJourney.findUnique({ where: { userId: user.id } }),
+      getUserMeasurementSummary(user.id),
+      prisma.symptom.findMany({
+        where: { userId: user.id },
+        orderBy: { onsetDate: 'desc' },
+        take: 4,
+        select: {
+          id: true,
+          name: true,
+          severity: true,
+          severityScore: true,
+          status: true,
+          onsetDate: true,
+          bodyLocation: true,
+        },
+      }),
+      prisma.medicine.findMany({
+        where: { userId: user.id, isActive: true },
+        orderBy: { startDate: 'desc' },
+        take: 4,
+        select: {
+          id: true,
+          name: true,
+          dosage: true,
+          frequency: true,
+          purpose: true,
+          startDate: true,
+          isActive: true,
+        },
+      }),
+      prisma.appointment.findMany({
+        where: {
+          userId: user.id,
+          appointmentDate: { gte: todayStart },
+        },
+        orderBy: { appointmentDate: 'asc' },
+        take: 3,
+        select: {
+          id: true,
+          doctorName: true,
+          clinicOrHospital: true,
+          appointmentDate: true,
+          appointmentTime: true,
+          reason: true,
+          followUpStatus: true,
+        },
+      }),
       prisma.waterIntake.findMany({
         where: {
           userId: user.id,
           date: { gte: waterWindowStart, lte: waterWindowEnd },
         },
         orderBy: { date: 'desc' },
+        select: {
+          id: true,
+          amountMl: true,
+          beverageType: true,
+          date: true,
+        },
       }),
-      prisma.hydrationGoal.findUnique({
+      prisma.hydrationGoal.findUnique({ where: { userId: user.id } }),
+      prisma.nutritionEntry.findMany({
+        where: {
+          userId: user.id,
+          date: { gte: todayStart, lte: todayEnd },
+        },
+        orderBy: { date: 'desc' },
+        select: {
+          id: true,
+          foodName: true,
+          mealCategory: true,
+          calories: true,
+          protein: true,
+          carbohydrates: true,
+          fat: true,
+          fiber: true,
+          date: true,
+        },
+      }),
+      prisma.nutritionGoal.findUnique({ where: { userId: user.id } }),
+      prisma.sleepRecord.findMany({
         where: { userId: user.id },
+        orderBy: { bedtime: 'desc' },
+        take: 7,
+        select: {
+          id: true,
+          durationMinutes: true,
+          quality: true,
+          date: true,
+          bedtime: true,
+          wakeTime: true,
+          isNap: true,
+        },
       }),
+      prisma.sleepGoal.findUnique({ where: { userId: user.id } }),
+      prisma.healthGoal.findMany({
+        where: { userId: user.id, isCompleted: false },
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          category: true,
+          progress: true,
+          targetDate: true,
+          isCompleted: true,
+          createdAt: true,
+        },
+      }),
+      prisma.notification.count({ where: { userId: user.id, isRead: false } }),
+      prisma.healthDocument.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+        select: {
+          id: true,
+          title: true,
+          category: true,
+          fileType: true,
+          fileSize: true,
+          documentDate: true,
+          createdAt: true,
+        },
+      }),
+      getDashboardRecentActivity(user.id, { type: 'ALL', page: 1, limit: 8 }),
     ]);
+
+    const latestWeight = measurementSummary.byType.WEIGHT?.latest || null;
+    const latestBP = measurementSummary.byType.BLOOD_PRESSURE?.latest || null;
+    const latestGlucose = measurementSummary.byType.BLOOD_GLUCOSE?.latest || null;
+    const latestHeartRate = measurementSummary.byType.HEART_RATE?.latest || null;
 
     const todayWaterEntries = waterWindowEntries.filter(
       (item) => formatDateKeyInTimezone(item.date, timeZone) === todayKey
     );
     const waterSummary = summarizeHydrationEntries(todayWaterEntries, hydrationGoal);
-
-    // 7. Today's Nutrition Intake & Goal
-    const todayNutritionEntries = await prisma.nutritionEntry.findMany({
-      where: {
-        userId: user.id,
-        date: { gte: todayStart, lte: todayEnd },
-      },
-      orderBy: { date: 'desc' },
-    });
 
     const todayCalories = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.calories, 0), 1);
     const todayProtein = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.protein, 0), 1);
@@ -107,26 +197,12 @@ async function handleGET(request) {
     const todayFat = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.fat, 0), 1);
     const todayFiber = roundNutrient(todayNutritionEntries.reduce((sum, item) => sum + item.fiber, 0), 1);
 
-    const nutritionGoal = await prisma.nutritionGoal.findUnique({
-      where: { userId: user.id },
-    });
     const goalCalories = nutritionGoal?.calorieTarget ?? 2000;
     const goalProtein = nutritionGoal?.proteinTarget ?? 60;
     const goalCarbs = nutritionGoal?.carbTarget ?? 250;
     const goalFat = nutritionGoal?.fatTarget ?? 60;
     const goalFiber = nutritionGoal?.fiberTarget ?? 30;
 
-    // 8. Recent Sleep Records & Goal
-    const [recentSleepRecords, sleepGoal] = await Promise.all([
-      prisma.sleepRecord.findMany({
-        where: { userId: user.id },
-        orderBy: { bedtime: 'desc' },
-        take: 7,
-      }),
-      prisma.sleepGoal.findUnique({
-        where: { userId: user.id },
-      }),
-    ]);
     const latestSleep = recentSleepRecords[0] || null;
     const sleepGoalMinutes = sleepGoal?.targetMinutes ?? 480;
     const avgSleepMinutes =
@@ -135,28 +211,6 @@ async function handleGET(request) {
             recentSleepRecords.reduce((sum, r) => sum + r.durationMinutes, 0) / recentSleepRecords.length
           )
         : 0;
-
-    // 9. Active Wellness Goals
-    const activeGoals = await prisma.healthGoal.findMany({
-      where: { userId: user.id, isCompleted: false },
-      orderBy: { createdAt: 'desc' },
-      take: 3,
-    });
-
-    // 10. Unread Notifications Count
-    const unreadNotifications = await prisma.notification.count({
-      where: { userId: user.id, isRead: false },
-    });
-
-    // 11. Recent Health Documents & Unified Recent Activity
-    const [recentDocuments, recentActivityData] = await Promise.all([
-      prisma.healthDocument.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: 'desc' },
-        take: 3,
-      }),
-      getDashboardRecentActivity(user.id, { type: 'ALL', page: 1, limit: 8 }),
-    ]);
 
     return NextResponse.json(
       {

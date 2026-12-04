@@ -58,13 +58,20 @@ export async function GET(request, { params }) {
       },
     });
 
-    return NextResponse.json({
-      article: {
-        ...article,
-        isBookmarked,
+    return NextResponse.json(
+      {
+        article: {
+          ...article,
+          isBookmarked,
+        },
+        related,
       },
-      related,
-    });
+      {
+        headers: {
+          'Cache-Control': user ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=300',
+        },
+      }
+    );
   } catch (error) {
     console.error('Fetch article by slug error:', error);
     return NextResponse.json({ error: 'Failed to retrieve article' }, { status: 500 });

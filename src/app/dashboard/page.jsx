@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -9,7 +10,14 @@ import { Badge, SeverityBadge, StatusBadge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { DashboardCharts } from '@/components/dashboard/DashboardCharts';
+
+const DashboardCharts = dynamic(
+  () => import('@/components/dashboard/DashboardCharts').then((m) => m.DashboardCharts),
+  {
+    ssr: false,
+    loading: () => <div className="h-[260px] animate-pulse rounded-2xl bg-slate-100" />,
+  }
+);
 import {
   Scale,
   HeartPulse,
@@ -55,24 +63,18 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadDashboard = useCallback(async (selectedDays = days) => {
+  const loadCoreDashboard = useCallback(async () => {
     setError('');
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      const [ovRes, chRes, artRes] = await Promise.all([
+      const [ovRes, artRes] = await Promise.all([
         fetch(`/api/dashboard/overview?timezone=${encodeURIComponent(tz)}`, { cache: 'no-store' }),
-        fetch(`/api/dashboard/analytics?range=${selectedDays}d&timezone=${encodeURIComponent(tz)}`, { cache: 'no-store' }),
-        fetch('/api/health/articles?limit=3', { cache: 'no-store' }),
+        fetch('/api/health/articles?limit=3'),
       ]);
       if (!ovRes.ok) throw new Error('Unable to load dashboard overview');
       const ovJson = await ovRes.json();
       setOverview(ovJson);
 
-      if (chRes.ok) {
-        const chJson = await chRes.json();
-        setTimeSeries(chJson.timeSeries || []);
-        setAnalyticsStats(chJson.stats || null);
-      }
       if (artRes.ok) {
         const artJson = await artRes.json();
         setArticles(artJson.articles || []);
@@ -82,11 +84,32 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [days]);
+  }, []);
+
+  const loadAnalytics = useCallback(async (selectedDays) => {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      const chRes = await fetch(
+        `/api/dashboard/analytics?range=${selectedDays}d&timezone=${encodeURIComponent(tz)}`,
+        { cache: 'no-store' }
+      );
+      if (chRes.ok) {
+        const chJson = await chRes.json();
+        setTimeSeries(chJson.timeSeries || []);
+        setAnalyticsStats(chJson.stats || null);
+      }
+    } catch (err) {
+      console.error('Analytics load error:', err);
+    }
+  }, []);
 
   useEffect(() => {
-    loadDashboard(days);
-  }, [days, loadDashboard]);
+    loadCoreDashboard();
+  }, [loadCoreDashboard]);
+
+  useEffect(() => {
+    loadAnalytics(days);
+  }, [days, loadAnalytics]);
 
   if (loading) {
     return (
@@ -99,7 +122,13 @@ export default function DashboardPage() {
   if (error || !overview) {
     return (
       <DashboardLayout>
-        <ErrorState message={error} onRetry={() => loadDashboard(days)} />
+        <ErrorState
+          message={error}
+          onRetry={() => {
+            loadCoreDashboard();
+            loadAnalytics(days);
+          }}
+        />
       </DashboardLayout>
     );
   }

@@ -10,8 +10,8 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const categorySlug = searchParams.get('category');
     const search = searchParams.get('q');
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
-    const page = parseInt(searchParams.get('page') || '1', 10);
+    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20', 10) || 20));
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
     const skip = (page - 1) * limit;
 
     const where = {
@@ -38,7 +38,16 @@ export async function GET(request) {
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
-        include: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          excerpt: true,
+          featuredImage: true,
+          readTimeMinutes: true,
+          reviewerName: true,
+          lastReviewedAt: true,
+          createdAt: true,
           category: {
             select: { id: true, name: true, slug: true, icon: true },
           },
@@ -53,15 +62,22 @@ export async function GET(request) {
       prisma.healthArticle.count({ where }),
     ]);
 
-    return NextResponse.json({
-      articles,
-      pagination: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+    return NextResponse.json(
+      {
+        articles,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
       },
-    });
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+        },
+      }
+    );
   } catch (error) {
     console.error('Fetch articles error:', error);
     return NextResponse.json({ error: 'Failed to fetch articles' }, { status: 500 });

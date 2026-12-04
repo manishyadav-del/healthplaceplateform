@@ -233,6 +233,7 @@ model HealthArticle {
   @@index([slug])
   @@index([categoryId])
   @@index([publicationStatus])
+  @@index([publicationStatus, createdAt])
 }
 
 model ArticleBookmark {
@@ -304,6 +305,7 @@ model Post {
   @@index([communityId])
   @@index([authorId])
   @@index([createdAt])
+  @@index([communityId, moderationStatus, createdAt])
 }
 
 model Comment {
@@ -417,6 +419,7 @@ model Medicine {
 
   @@index([userId])
   @@index([isActive])
+  @@index([userId, isActive, startDate])
 }
 
 model Appointment {
@@ -438,6 +441,7 @@ model Appointment {
 
   @@index([userId])
   @@index([appointmentDate])
+  @@index([userId, appointmentDate])
 }
 
 model JournalEntry {
@@ -474,6 +478,7 @@ model HealthGoal {
 
   @@index([userId])
   @@index([isCompleted])
+  @@index([userId, isCompleted, createdAt])
 }
 
 model HealthDocument {
@@ -500,6 +505,7 @@ model HealthDocument {
   @@index([userId])
   @@index([category])
   @@index([appointmentId])
+  @@index([userId, createdAt])
 }
 
 model Notification {
@@ -515,6 +521,7 @@ model Notification {
 
   @@index([userId])
   @@index([isRead])
+  @@index([userId, isRead])
 }
 
 model Report {

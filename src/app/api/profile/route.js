@@ -2,12 +2,15 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { profileSchema } from '@/lib/validations';
+import { withMonitoring } from '@/lib/monitoring/instrument';
 
-export async function GET() {
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
+async function handleGET() {
   try {
     const user = await getSessionUser();
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
     }
 
     const profile = await prisma.profile.findUnique({
@@ -18,18 +21,21 @@ export async function GET() {
       where: { userId: user.id },
     });
 
-    return NextResponse.json({
-      user,
-      profile: profile || {},
-      journey: journey || {},
-    });
+    return NextResponse.json(
+      {
+        user,
+        profile: profile || {},
+        journey: journey || {},
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error('Get Profile Error:', error);
-    return NextResponse.json({ error: 'Failed to retrieve profile' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to retrieve profile' }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }
 
-export async function PUT(request) {
+async function handlePUT(request) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -92,12 +98,21 @@ export async function PUT(request) {
       },
     });
 
-    return NextResponse.json({
-      message: 'Profile updated successfully',
-      profile: updatedProfile,
-    });
+    return NextResponse.json(
+      {
+        message: 'Profile updated successfully',
+        profile: updatedProfile,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error('Update Profile Error:', error);
-    return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to update profile' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
+
+export const GET = withMonitoring(handleGET, { module: 'profile', route: '/api/profile' });
+export const PUT = withMonitoring(handlePUT, { module: 'profile', route: '/api/profile' });

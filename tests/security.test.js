@@ -168,6 +168,47 @@ async function runSecurityTests() {
       await prisma.post.delete({ where: { id: postId } }).catch(() => {});
     }
 
+    // 5. Private community isolation & profile no-store
+    const privComm = await prisma.community.create({
+      data: {
+        name: `Sec Priv Comm ${ts}`,
+        slug: `sec-priv-comm-${ts}`,
+        description: 'Private test circle',
+        category: 'General Health',
+        isPrivate: true,
+      },
+    });
+    try {
+      await prisma.communityMember.create({
+        data: { communityId: privComm.id, userId: userA.id, role: 'MEMBER' },
+      });
+
+      const privSlugRes = await fetch(`${baseUrl}/api/communities/${privComm.slug}`, {
+        headers: { Cookie: cookieB },
+      });
+      const privSlugJson = await privSlugRes.json();
+      assert(
+        privSlugRes.status === 200 && Array.isArray(privSlugJson.community?.members) && privSlugJson.community.members.length === 0,
+        '5. Security: Private community omits member list from non-members'
+      );
+
+      const privPostsRes = await fetch(`${baseUrl}/api/posts?community=${privComm.slug}`, {
+        headers: { Cookie: cookieB },
+      });
+      assert(privPostsRes.status === 403, '5. Security: Non-member blocked from reading private community posts (403)');
+
+      const profUnauth = await fetch(`${baseUrl}/api/profile`);
+      assert(profUnauth.status === 401, '5. Security: Unauthenticated /api/profile returns 401');
+
+      const profAuth = await fetch(`${baseUrl}/api/profile`, { headers: { Cookie: cookieA } });
+      assert(
+        profAuth.status === 200 && profAuth.headers.get('cache-control') === 'no-store',
+        '5. Security: Authenticated /api/profile returns Cache-Control: no-store'
+      );
+    } finally {
+      await prisma.community.delete({ where: { id: privComm.id } }).catch(() => {});
+    }
+
     console.log('================================================================');
     console.log(`Phase 8 Security QA Results: ${passed} PASSED, ${failed} FAILED`);
     console.log('================================================================');

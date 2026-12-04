@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Apple,
   Utensils,
@@ -26,7 +27,14 @@ import { Modal } from '@/components/ui/Modal';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { HealthTrackingTabs } from '@/components/tracking/HealthTrackingTabs';
-import { NutritionCharts } from '@/components/nutrition/NutritionCharts';
+
+const NutritionCharts = dynamic(
+  () => import('@/components/nutrition/NutritionCharts').then((m) => m.NutritionCharts),
+  {
+    ssr: false,
+    loading: () => <div className="h-[260px] animate-pulse rounded-2xl bg-slate-100" />,
+  }
+);
 import {
   NUTRITION_FOOD_CATEGORIES,
   calculateNutritionFromFood,

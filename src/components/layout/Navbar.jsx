@@ -24,6 +24,7 @@ export function Navbar() {
   const [user, setUser] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
@@ -40,6 +41,7 @@ export function Navbar() {
     if (!searchTerm.trim()) return;
     router.push(`/health?q=${encodeURIComponent(searchTerm.trim())}`);
     setSearchTerm('');
+    setSearchOpen(false);
   };
 
   const handleLogout = async () => {
@@ -67,14 +69,13 @@ export function Navbar() {
             <Heart className="w-5 h-5 fill-[#1D7650] text-[#1D7650]" />
             <Leaf className="w-3 h-3 text-[#124B35] absolute -top-0.5 -right-0.5" />
           </div>
-          <div className="leading-tight">
-            <div className="text-sm font-bold text-[#124B35]">Personal</div>
-            <div className="text-xs font-semibold text-[#17251E]">Health Platform</div>
-          </div>
+          <span className="text-lg font-extrabold tracking-tight text-[#124B35]">
+            HealthHub
+          </span>
         </Link>
 
         {/* Center Nav Links */}
-        <nav className="hidden lg:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-7">
           {navLinks.map((link) => {
             const active =
               link.href === '/' ? pathname === '/' : pathname.startsWith(link.href);
@@ -82,10 +83,10 @@ export function Navbar() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                className={`text-sm transition-colors ${
                   active
-                    ? 'bg-[#124B35] text-white'
-                    : 'text-[#17251E] hover:bg-[#E8F5E9]/70 hover:text-[#124B35]'
+                    ? 'font-bold text-[#124B35]'
+                    : 'font-medium text-[#4B5E54] hover:text-[#124B35]'
                 }`}
               >
                 {link.label}
@@ -95,18 +96,33 @@ export function Navbar() {
         </nav>
 
         {/* Right Controls: Search, Notifications, Auth */}
-        <div className="hidden md:flex items-center gap-2.5">
-          <form onSubmit={handleSearch} className="relative w-52 lg:w-60">
-            <Search className="w-3.5 h-3.5 text-[#718078] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search health topics..."
+        <div className="hidden md:flex items-center gap-3">
+          {searchOpen ? (
+            <form onSubmit={handleSearch} className="relative w-52">
+              <Search className="w-3.5 h-3.5 text-[#718078] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                autoFocus
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onBlur={() => {
+                  if (!searchTerm.trim()) setSearchOpen(false);
+                }}
+                placeholder="Search health topics..."
+                aria-label="Search health topics"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F7F9F7] border border-[#E5ECE7] rounded-full text-[#17251E] placeholder-[#718078] focus:outline-none focus:bg-white focus:border-[#124B35]"
+              />
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
               aria-label="Search health topics"
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F7F9F7] border border-[#E5ECE7] rounded-full text-[#17251E] placeholder-[#718078] focus:outline-none focus:bg-white focus:border-[#124B35]"
-            />
-          </form>
+              className="p-2 rounded-full text-[#17251E] hover:bg-[#E8F5E9]/70 hover:text-[#124B35] transition-colors"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          )}
 
           {user ? (
             <>
@@ -123,7 +139,7 @@ export function Navbar() {
                 )}
               </Link>
               <Link href="/dashboard">
-                <Button size="sm" variant="primary">
+                <Button size="sm" variant="primary" className="rounded-full px-4">
                   <LayoutDashboard className="w-3.5 h-3.5" /> Dashboard
                 </Button>
               </Link>
@@ -157,12 +173,20 @@ export function Navbar() {
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <Link href="/login">
-                <Button size="sm" variant="primary">Login</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full px-5 border-[#D5E2DA] text-[#17251E] hover:border-[#124B35] hover:text-[#124B35]"
+                >
+                  Login
+                </Button>
               </Link>
               <Link href="/register">
-                <Button size="sm" variant="outline">Sign Up</Button>
+                <Button size="sm" variant="primary" className="rounded-full px-5 bg-[#124B35] hover:bg-[#0E3A29]">
+                  Sign Up
+                </Button>
               </Link>
             </div>
           )}
@@ -181,6 +205,17 @@ export function Navbar() {
 
       {mobileOpen && (
         <div className="lg:hidden border-t border-[#E5ECE7] bg-white px-4 py-3 space-y-2">
+          <form onSubmit={handleSearch} className="relative mb-2">
+            <Search className="w-3.5 h-3.5 text-[#718078] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search health topics..."
+              aria-label="Search health topics"
+              className="w-full pl-8 pr-3 py-2 text-xs bg-[#F7F9F7] border border-[#E5ECE7] rounded-full text-[#17251E]"
+            />
+          </form>
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -194,15 +229,15 @@ export function Navbar() {
           <div className="pt-2 border-t border-[#E5ECE7] flex gap-2">
             {user ? (
               <Link href="/dashboard" className="w-full">
-                <Button className="w-full" size="sm">Go to Dashboard</Button>
+                <Button className="w-full rounded-full" size="sm">Go to Dashboard</Button>
               </Link>
             ) : (
               <>
                 <Link href="/login" className="flex-1">
-                  <Button className="w-full" size="sm">Login</Button>
+                  <Button className="w-full rounded-full" size="sm" variant="outline">Login</Button>
                 </Link>
                 <Link href="/register" className="flex-1">
-                  <Button className="w-full" size="sm" variant="outline">Sign Up</Button>
+                  <Button className="w-full rounded-full" size="sm">Sign Up</Button>
                 </Link>
               </>
             )}

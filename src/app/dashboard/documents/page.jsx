@@ -51,7 +51,7 @@ export default function DocumentVaultPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const loadDocuments = async () => {
+  const loadDocuments = async (signal) => {
     try {
       let url = '/api/journey/documents';
       const params = new URLSearchParams();
@@ -60,26 +60,40 @@ export default function DocumentVaultPage() {
       const q = params.toString();
       if (q) url += `?${q}`;
 
-      const res = await fetch(url);
+      const res = await fetch(url, { signal });
       if (res.ok) {
         const d = await res.json();
         setDocuments(d.documents || []);
       }
     } catch (err) {
-      console.error('Documents load error:', err);
+      if (err?.name !== 'AbortError') {
+        console.error('Documents load error:', err);
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadDocuments();
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      loadDocuments(controller.signal);
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [filterCategory, search]);
 
   const handleUpload = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!file) {
       setError('Please choose a file to upload');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError('File exceeds the 10MB size limit.');
       return;
     }
     if (!title.trim()) {

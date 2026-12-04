@@ -2,11 +2,17 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getSessionUser, hasRole } from '@/lib/auth';
 import { commentSchema } from '@/lib/validations';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { validateCommunityContent } from '@/lib/community/safety';
+import { withMonitoring } from '@/lib/monitoring/instrument';
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const rl = checkRateLimit(`comments:post:${user.id}`, 40, 60 * 1000);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
 
     const body = await request.json();
     const parsed = commentSchema.safeParse(body);
@@ -19,19 +25,53 @@ export async function POST(request) {
     }
 
     const { postId, content, parentId, isAnonymous } = parsed.data;
+    const contentCheck = validateCommunityContent(content);
+    if (!contentCheck.valid) {
+      return NextResponse.json({ error: contentCheck.reason }, { status: 400 });
+    }
 
     const post = await prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true, authorId: true, title: true, community: { select: { slug: true } } },
+      select: {
+        id: true,
+        authorId: true,
+        title: true,
+        communityId: true,
+        moderationStatus: true,
+        community: { select: { slug: true, isPrivate: true } },
+      },
     });
 
-    if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    if (!post || post.moderationStatus === 'REMOVED') {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+
+    if (post.community?.isPrivate) {
+      const member = await prisma.communityMember.findUnique({
+        where: { communityId_userId: { communityId: post.communityId, userId: user.id } },
+      });
+      if (!member) {
+        return NextResponse.json({ error: 'Membership required to comment' }, { status: 403 });
+      }
+    }
+
+    const block = await prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: user.id, blockedId: post.authorId },
+          { blockerId: post.authorId, blockedId: user.id },
+        ],
+      },
+    });
+    if (block) {
+      return NextResponse.json({ error: 'Action blocked by privacy settings' }, { status: 403 });
+    }
 
     const comment = await prisma.comment.create({
       data: {
         postId,
         authorId: user.id,
-        content,
+        content: contentCheck.clean,
         parentId: parentId || null,
         isAnonymous: !!isAnonymous,
       },
@@ -62,7 +102,7 @@ export async function POST(request) {
   }
 }
 
-export async function DELETE(request) {
+async function handleDELETE(request) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -90,3 +130,6 @@ export async function DELETE(request) {
     return NextResponse.json({ error: 'Failed to delete comment' }, { status: 500 });
   }
 }
+
+export const POST = withMonitoring(handlePOST, { module: 'comments', route: '/api/comments' });
+export const DELETE = withMonitoring(handleDELETE, { module: 'comments', route: '/api/comments' });
