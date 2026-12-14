@@ -31,6 +31,12 @@ enum Visibility {
   PUBLIC
 }
 
+enum ProfileVisibility {
+  PRIVATE
+  MEMBERS_ONLY
+  PUBLIC
+}
+
 enum Severity {
   MILD
   MODERATE
@@ -145,6 +151,7 @@ model User {
   communityPreference UserCommunityPreference?
   conversationMembers ConversationParticipant[]
   sentMessages        Message[]
+  conditions          UserCondition[]
 
   @@index([email])
   @@index([role])
@@ -187,9 +194,10 @@ model Profile {
   bloodGroup        String?
   emergencyContact  String?
   preferredTopics   String?   // JSON string of topics
-  healthInterests   String?   // JSON string of interests
+  healthInterests   String?           // JSON string of interests
   location          String?
-  createdAt         DateTime  @default(now())
+  profileVisibility ProfileVisibility @default(PRIVATE)
+  createdAt         DateTime          @default(now())
   updatedAt         DateTime  @updatedAt
 }
 
@@ -950,4 +958,36 @@ model Message {
 
   @@index([conversationId, createdAt])
   @@index([senderId])
+}
+
+model Condition {
+  id          String          @id @default(uuid())
+  name        String
+  slug        String          @unique
+  category    String
+  description String          @db.Text
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  userConditions UserCondition[]
+
+  @@index([category])
+  @@index([name])
+}
+
+model UserCondition {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conditionId       String
+  condition         Condition @relation(fields: [conditionId], references: [id], onDelete: Cascade)
+  diagnosedYear     Int?
+  status            String?
+  isPublicOnProfile Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, conditionId])
+  @@index([userId])
+  @@index([conditionId, isPublicOnProfile])
 }

@@ -21,7 +21,19 @@ async function handlePOST(request) {
       );
     }
 
-    const { name, email, password } = parsed.data;
+    const { name, email, password, dateOfBirth } = parsed.data;
+
+    let parsedDob = null;
+    if (dateOfBirth) {
+      const candidate = new Date(dateOfBirth);
+      if (Number.isNaN(candidate.getTime()) || candidate > new Date()) {
+        return NextResponse.json(
+          { error: 'Please enter a valid date of birth' },
+          { status: 400 }
+        );
+      }
+      parsedDob = candidate;
+    }
 
     // Check existing
     const existing = await prisma.user.findUnique({
@@ -46,7 +58,9 @@ async function handlePOST(request) {
         role: 'USER',
         status: 'ACTIVE',
         profile: {
-          create: {},
+          create: {
+            ...(parsedDob ? { dateOfBirth: parsedDob } : {}),
+          },
         },
         healthJourney: {
           create: {},

@@ -109,9 +109,18 @@ export default function PublicUserProfilePage() {
                   <Avatar src={profile.avatar} name={profile.name} size="lg" />
                   <div className="space-y-1">
                     <h1 className="text-xl font-bold text-[#17251E]">{profile.name}</h1>
-                    {profile.location && (
-                      <p className="text-xs text-[#718078]">{profile.location}</p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#718078]">
+                      {profile.location && <span>{profile.location}</span>}
+                      <span>
+                        <strong className="text-[#17251E]">{profile.followersCount ?? 0}</strong> Followers
+                      </span>
+                      <span>
+                        <strong className="text-[#17251E]">{profile.followingCount ?? 0}</strong> Following
+                      </span>
+                      {profile.isSelf && (
+                        <Badge variant="neutral">Visibility: {profile.profileVisibility || 'PRIVATE'}</Badge>
+                      )}
+                    </div>
                     {profile.bio && (
                       <p className="text-xs text-[#17251E] max-w-xl">{profile.bio}</p>
                     )}
@@ -142,27 +151,48 @@ export default function PublicUserProfilePage() {
             </Card>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <Card>
-                <CardHeader><CardTitle>Interests &amp; Circles</CardTitle></CardHeader>
-                <CardContent className="space-y-3 text-xs">
-                  <div className="flex flex-wrap gap-1.5">
-                    {profile.interests?.map((i) => (
-                      <Badge key={i} variant="primary">{i}</Badge>
-                    ))}
-                  </div>
-                  <div className="space-y-1.5 pt-2">
-                    {profile.communities?.map((c) => (
-                      <Link
-                        key={c.id}
-                        href={`/communities/${c.slug}`}
-                        className="flex items-center gap-1.5 font-semibold text-[#124B35] hover:underline"
-                      >
-                        <Users className="w-3.5 h-3.5" /> {c.name}
-                      </Link>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader><CardTitle>Shared Conditions</CardTitle></CardHeader>
+                  <CardContent className="space-y-2 text-xs">
+                    {profile.sharedConditions?.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {profile.sharedConditions.map((cond) => (
+                          <Link key={cond.id} href={`/conditions/${cond.slug}`}>
+                            <Badge variant="primary" className="hover:bg-[#D1ECD5] cursor-pointer">
+                              {cond.name}
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[#718078]">No health conditions shared publicly.</p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader><CardTitle>Interests &amp; Circles</CardTitle></CardHeader>
+                  <CardContent className="space-y-3 text-xs">
+                    <div className="flex flex-wrap gap-1.5">
+                      {profile.interests?.map((i) => (
+                        <Badge key={i} variant="primary">{i}</Badge>
+                      ))}
+                    </div>
+                    <div className="space-y-1.5 pt-2">
+                      {profile.communities?.map((c) => (
+                        <Link
+                          key={c.id}
+                          href={`/communities/${c.slug}`}
+                          className="flex items-center gap-1.5 font-semibold text-[#124B35] hover:underline"
+                        >
+                          <Users className="w-3.5 h-3.5" /> {c.name}
+                        </Link>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
 
               <Card className="md:col-span-2">
                 <CardHeader><CardTitle>Public Community Posts</CardTitle></CardHeader>

@@ -21,6 +21,22 @@ body {
   overflow-x: hidden;
 }
 
+:focus-visible {
+  outline: 2px solid #124B35;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .health-card {
   @apply bg-white border border-[#E5ECE7] rounded-xl shadow-[0_1px_2px_rgba(18,75,53,0.04)] transition-all;
 }

@@ -62,6 +62,7 @@ async function handlePUT(request) {
       preferredTopics,
       healthInterests,
       location,
+      profileVisibility,
     } = parsed.data;
 
     // Update user name if changed
@@ -84,6 +85,7 @@ async function handlePUT(request) {
         preferredTopics,
         healthInterests,
         location,
+        ...(profileVisibility ? { profileVisibility } : {}),
       },
       create: {
         userId: user.id,
@@ -95,6 +97,7 @@ async function handlePUT(request) {
         preferredTopics,
         healthInterests,
         location,
+        profileVisibility: profileVisibility || 'PRIVATE',
       },
     });
 

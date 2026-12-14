@@ -29,6 +29,7 @@ async function handleGET(request, { params }) {
           location: true,
           healthInterests: true,
           preferredTopics: true,
+          profileVisibility: true,
         },
       },
       communityMemberships: {
@@ -54,11 +55,43 @@ async function handleGET(request, { params }) {
           community: { select: { name: true, slug: true } },
         },
       },
+      conditions: {
+        where: { isPublicOnProfile: true },
+        select: {
+          condition: {
+            select: { id: true, name: true, slug: true, category: true },
+          },
+        },
+      },
+      _count: {
+        select: {
+          followers: true,
+          following: true,
+        },
+      },
     },
   });
 
   if (!targetUser) {
     return NextResponse.json({ error: 'Profile not found' }, { status: 404, headers: NO_STORE_HEADERS });
+  }
+
+  const isSelf = viewer?.id === targetUser.id;
+  const visibility = targetUser.profile?.profileVisibility || 'PRIVATE';
+
+  if (!isSelf) {
+    if (visibility === 'PRIVATE') {
+      return NextResponse.json(
+        { error: 'This member profile is private.' },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (visibility === 'MEMBERS_ONLY' && !viewer) {
+      return NextResponse.json(
+        { error: 'Please sign in to view this member profile.' },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
+    }
   }
 
   let isFollowing = false;
@@ -94,8 +127,12 @@ async function handleGET(request, { params }) {
           : [],
         communities: targetUser.communityMemberships.map((m) => m.community),
         publicPosts: targetUser.posts,
+        sharedConditions: targetUser.conditions.map((c) => c.condition),
+        followersCount: targetUser._count.followers,
+        followingCount: targetUser._count.following,
+        profileVisibility: visibility,
         isFollowing,
-        isSelf: viewer?.id === targetUser.id,
+        isSelf,
       },
     },
     { headers: NO_STORE_HEADERS }

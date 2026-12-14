@@ -1,28 +1,39 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Badge } from '@/components/ui/Badge';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { useToast } from '@/components/ui/Toast';
 import { ShieldAlert } from 'lucide-react';
 
 export default function CommunityModerationPage() {
+  const { addToast } = useToast();
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const res = await fetch('/api/community/moderation', { cache: 'no-store' });
-    if (!res.ok) {
-      setError('Moderator or Admin privileges are required to access this queue.');
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/community/moderation', { cache: 'no-store' });
+      if (!res.ok) {
+        setError('Moderator or Admin privileges are required to access this queue.');
+        return;
+      }
+      const d = await res.json();
+      setReports(d.reports || []);
+    } catch {
+      setError('Failed to load moderation queue.');
+    } finally {
       setLoading(false);
-      return;
     }
-    const d = await res.json();
-    setReports(d.reports || []);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -30,7 +41,7 @@ export default function CommunityModerationPage() {
   }, [load]);
 
   async function handleAction(report, actionType) {
-    await fetch('/api/community/moderation', {
+    const res = await fetch('/api/community/moderation', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -41,38 +52,50 @@ export default function CommunityModerationPage() {
         reason: `Moderator action (${actionType}) on ${report.category} report`,
       }),
     });
-    load();
+    if (res.ok) {
+      addToast(`Action recorded: ${actionType}`);
+      load();
+    } else {
+      addToast('Failed to apply moderation action', 'error');
+    }
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-[#F7F9F7] text-[#17251E]">
       <Navbar />
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 space-y-6">
-        <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2">
-          <ShieldAlert className="w-6 h-6 text-rose-600" />
-          <span>Community Safety & Moderation Queue</span>
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <h1 className="text-2xl font-extrabold text-[#17251E] flex items-center gap-2.5">
+          <ShieldAlert className="w-6 h-6 text-[#D9534F]" aria-hidden="true" />
+          <span>Community Safety &amp; Moderation Queue</span>
         </h1>
         {loading ? (
-          <LoadingSpinner text="Loading moderation queue..." />
+          <div className="space-y-3">
+            <Skeleton className="h-24 rounded-xl" />
+            <Skeleton className="h-24 rounded-xl" />
+          </div>
         ) : error ? (
-          <Card><CardContent className="p-6 text-sm text-rose-600">{error}</CardContent></Card>
+          <ErrorState message={error} onRetry={load} />
         ) : reports.length === 0 ? (
-          <Card><CardContent className="p-6 text-sm text-slate-500">No reports in queue.</CardContent></Card>
+          <EmptyState
+            icon={ShieldAlert}
+            title="Moderation queue is clear"
+            description="No community reports are currently waiting for review."
+          />
         ) : (
           <div className="space-y-3">
             {reports.map((r) => (
-              <Card key={r.id}>
-                <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800">{r.category}</span>
-                      <span className="font-semibold text-slate-800">{r.targetType}</span>
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600">{r.status}</span>
+              <Card key={r.id} className="rounded-xl">
+                <CardContent className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="danger">{r.category}</Badge>
+                      <span className="font-semibold text-[#17251E]">{r.targetType}</span>
+                      <Badge variant="neutral">{r.status}</Badge>
                     </div>
-                    <p className="text-slate-600">{r.reason}</p>
+                    <p className="text-[#5E7066]">{r.reason}</p>
                   </div>
                   {r.status === 'PENDING' && (
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 shrink-0">
                       {r.targetType === 'POST' && (
                         <Button size="sm" variant="outline" onClick={() => handleAction(r, 'REMOVE_POST')}>
                           Remove Post

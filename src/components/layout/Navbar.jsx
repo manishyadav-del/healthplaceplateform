@@ -1,13 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Heart,
-  Leaf,
-  Search,
-  Bell,
   Menu,
   X,
   LogOut,
@@ -18,229 +14,316 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
 
+const BASE_NAV_LINKS = [
+  {
+    id: 'home',
+    href: '/',
+    label: 'HOME',
+    match: (pathname) => pathname === '/',
+  },
+  {
+    id: 'community',
+    href: '/communities',
+    authHref: '/community/feed',
+    label: 'COMMUNITY',
+    match: (pathname) =>
+      pathname === '/communities' ||
+      pathname.startsWith('/communities/') ||
+      pathname === '/community' ||
+      pathname.startsWith('/community/'),
+  },
+  {
+    id: 'my-health',
+    href: '/dashboard',
+    label: 'MY HEALTH',
+    match: (pathname) =>
+      (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) &&
+      !pathname.startsWith('/dashboard/medicines') &&
+      !pathname.startsWith('/dashboard/medications'),
+  },
+  {
+    id: 'conditions',
+    href: '/conditions',
+    label: 'CONDITIONS',
+    match: (pathname) => pathname === '/conditions' || pathname.startsWith('/conditions/'),
+  },
+  {
+    id: 'treatments',
+    href: '/treatments',
+    label: 'TREATMENTS',
+    match: (pathname) =>
+      pathname === '/treatments' ||
+      pathname.startsWith('/treatments/') ||
+      pathname.startsWith('/dashboard/medicines') ||
+      pathname.startsWith('/dashboard/medications'),
+  },
+  {
+    id: 'blog',
+    href: '/health',
+    label: 'BLOG',
+    match: (pathname) => pathname === '/health' || pathname.startsWith('/health/'),
+  },
+];
+
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState(null);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [authLoaded, setAuthLoaded] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileRef = useRef(null);
 
   useEffect(() => {
-    fetch('/api/auth/me', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.user) setUser(d.user);
+    const controller = new AbortController();
+    fetch('/api/auth/me', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user) {
+          setUser(data.user);
+        }
+        setAuthLoaded(true);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err.name !== 'AbortError') {
+          setAuthLoaded(true);
+        }
+      });
+
+    return () => controller.abort();
   }, [pathname]);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (!searchTerm.trim()) return;
-    router.push(`/health?q=${encodeURIComponent(searchTerm.trim())}`);
-    setSearchTerm('');
-    setSearchOpen(false);
-  };
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+        setMobileMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network error on logout redirect
+    }
     setUser(null);
-    setDropdownOpen(false);
-    router.push('/');
+    setProfileMenuOpen(false);
+    router.push('/login');
     router.refresh();
   };
 
-  const navLinks = [
-    { href: '/', label: 'Home' },
-    { href: '/health', label: 'Health Articles' },
-    { href: '/communities', label: 'Communities' },
-    { href: '/about', label: 'About' },
-    { href: '/contact', label: 'Contact' },
-  ];
+  const navLinks = BASE_NAV_LINKS.map((item) => ({
+    ...item,
+    href: user && item.authHref ? item.authHref : item.href,
+    isActive: item.match(pathname || '/'),
+  }));
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#E5ECE7]">
+    <header className="sticky top-0 z-40 w-full bg-white border-b border-[#E5ECE7]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Brand Logo */}
-        <Link href="/" className="flex items-center gap-2.5 shrink-0">
-          <div className="relative w-9 h-9 rounded-xl bg-[#E8F5E9] border border-[#C5E1C8] flex items-center justify-center text-[#124B35]">
-            <Heart className="w-5 h-5 fill-[#1D7650] text-[#1D7650]" />
-            <Leaf className="w-3 h-3 text-[#124B35] absolute -top-0.5 -right-0.5" />
-          </div>
-          <span className="text-lg font-extrabold tracking-tight text-[#124B35]">
-            HealthHub
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 shrink-0 text-[21px] font-extrabold tracking-tight text-[#18372f] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#176b53] rounded-lg"
+        >
+          <span className="inline-flex items-center justify-center w-8 h-8 bg-[#176b53] text-white rounded-[9px_9px_9px_3px] text-xl font-bold leading-none">
+            +
           </span>
+          <span>healthhub</span>
         </Link>
 
-        {/* Center Nav Links */}
-        <nav className="hidden lg:flex items-center gap-7">
-          {navLinks.map((link) => {
-            const active =
-              link.href === '/' ? pathname === '/' : pathname.startsWith(link.href);
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`text-sm transition-colors ${
-                  active
-                    ? 'font-bold text-[#124B35]'
-                    : 'font-medium text-[#4B5E54] hover:text-[#124B35]'
-                }`}
-              >
-                {link.label}
-              </Link>
-            );
-          })}
+        {/* Desktop Navigation */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden lg:flex items-center h-full gap-1 xl:gap-3"
+        >
+          {navLinks.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              aria-current={item.isActive ? 'page' : undefined}
+              className={`h-full inline-flex items-center px-3 text-[13px] font-bold uppercase tracking-wider border-b-[3px] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#124B35] ${
+                item.isActive
+                  ? 'border-[#F5CE27] text-[#4B5550]'
+                  : 'border-transparent text-[#17251E] hover:text-[#176b53] hover:border-[#E5ECE7]'
+              }`}
+            >
+              {item.label}
+            </Link>
+          ))}
         </nav>
 
-        {/* Right Controls: Search, Notifications, Auth */}
-        <div className="hidden md:flex items-center gap-3">
-          {searchOpen ? (
-            <form onSubmit={handleSearch} className="relative w-52">
-              <Search className="w-3.5 h-3.5 text-[#718078] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                autoFocus
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onBlur={() => {
-                  if (!searchTerm.trim()) setSearchOpen(false);
-                }}
-                placeholder="Search health topics..."
-                aria-label="Search health topics"
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F7F9F7] border border-[#E5ECE7] rounded-full text-[#17251E] placeholder-[#718078] focus:outline-none focus:bg-white focus:border-[#124B35]"
-              />
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search health topics"
-              className="p-2 rounded-full text-[#17251E] hover:bg-[#E8F5E9]/70 hover:text-[#124B35] transition-colors"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-          )}
-
-          {user ? (
-            <>
-              <Link
-                href="/dashboard/notifications"
-                aria-label="Notifications"
-                className="relative p-2 rounded-full text-[#17251E] hover:bg-[#E8F5E9]"
-              >
-                <Bell className="w-4 h-4" />
-                {user.unreadNotifications > 0 && (
-                  <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#D9534F] text-white text-[10px] font-bold flex items-center justify-center">
-                    {user.unreadNotifications > 9 ? '9+' : user.unreadNotifications}
-                  </span>
-                )}
-              </Link>
-              <Link href="/dashboard">
-                <Button size="sm" variant="primary" className="rounded-full px-4">
-                  <LayoutDashboard className="w-3.5 h-3.5" /> Dashboard
-                </Button>
-              </Link>
-              <div className="relative">
+        {/* Right Controls */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {!authLoaded ? (
+            <div className="hidden sm:flex items-center gap-2.5">
+              <div className="h-9 w-20 bg-[#F7F9F7] animate-pulse" />
+              <div className="h-9 w-24 bg-[#F7F9F7] animate-pulse" />
+            </div>
+          ) : user ? (
+            <div className="hidden sm:flex items-center gap-2">
+              <Button href="/dashboard" variant="secondary" size="sm" className="gap-1.5">
+                <LayoutDashboard className="w-4 h-4" />
+                Dashboard
+              </Button>
+              <div className="relative" ref={profileRef}>
                 <button
                   type="button"
-                  onClick={() => setDropdownOpen(!dropdownOpen)}
-                  className="flex items-center gap-1.5 p-1 rounded-full hover:bg-[#F7F9F7]"
+                  onClick={() => setProfileMenuOpen((prev) => !prev)}
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full border border-[#E5ECE7] hover:bg-[#F7F9F7] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#124B35]"
                 >
-                  <Avatar src={user.avatar} name={user.name} size="sm" />
+                  <Avatar name={user.name || user.username || 'Member'} size="sm" />
                   <ChevronDown className="w-3.5 h-3.5 text-[#718078]" />
                 </button>
-                {dropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-44 bg-white border border-[#E5ECE7] rounded-xl shadow-lg py-1.5 z-50">
+
+                {profileMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-52 bg-white border border-[#E5ECE7] rounded-xl shadow-lg py-1.5 z-50"
+                  >
+                    <div className="px-3.5 py-2 border-b border-[#E5ECE7]">
+                      <p className="text-sm font-semibold text-[#17251E] truncate">
+                        {user.name || user.username}
+                      </p>
+                      <p className="text-xs text-[#718078] truncate">{user.email}</p>
+                    </div>
                     <Link
                       href="/dashboard/profile"
-                      onClick={() => setDropdownOpen(false)}
-                      className="flex items-center gap-2 px-3.5 py-2 text-xs text-[#17251E] hover:bg-[#F7F9F7]"
+                      role="menuitem"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-[#17251E] hover:bg-[#F7F9F7]"
                     >
-                      <User className="w-3.5 h-3.5" /> Profile
+                      <User className="w-4 h-4 text-[#718078]" />
+                      Profile &amp; Privacy
                     </Link>
                     <button
                       type="button"
+                      role="menuitem"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2 px-3.5 py-2 text-xs text-[#D9534F] hover:bg-[#FDECEC]/60"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[#D9534F] hover:bg-red-50 text-left"
                     >
-                      <LogOut className="w-3.5 h-3.5" /> Sign Out
+                      <LogOut className="w-4 h-4" />
+                      Sign Out
                     </button>
                   </div>
                 )}
               </div>
-            </>
+            </div>
           ) : (
-            <div className="flex items-center gap-2.5">
-              <Link href="/login">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full px-5 border-[#D5E2DA] text-[#17251E] hover:border-[#124B35] hover:text-[#124B35]"
-                >
-                  Login
-                </Button>
+            <div className="hidden sm:flex items-center gap-2.5">
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center px-5 py-2 text-sm font-medium text-[#17251E] bg-white border border-[#5E7066] hover:bg-[#F7F9F7] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#124B35]"
+              >
+                Sign in
               </Link>
-              <Link href="/register">
-                <Button size="sm" variant="primary" className="rounded-full px-5 bg-[#124B35] hover:bg-[#0E3A29]">
-                  Sign Up
-                </Button>
+              <Link
+                href="/register"
+                className="inline-flex items-center justify-center px-5 py-2 text-sm font-bold text-[#17251E] bg-[#F5CE27] hover:bg-[#E5BE1A] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#124B35]"
+              >
+                Join now!
               </Link>
             </div>
           )}
-        </div>
 
-        {/* Mobile menu button */}
-        <button
-          type="button"
-          onClick={() => setMobileOpen(!mobileOpen)}
-          aria-label="Toggle menu"
-          className="lg:hidden p-2 rounded-lg text-[#17251E] hover:bg-[#F7F9F7]"
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+          {/* Mobile Menu Button */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+            className="lg:hidden p-2 rounded-md border border-[#E5ECE7] text-[#17251E] hover:bg-[#F7F9F7] transition-colors"
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
-      {mobileOpen && (
-        <div className="lg:hidden border-t border-[#E5ECE7] bg-white px-4 py-3 space-y-2">
-          <form onSubmit={handleSearch} className="relative mb-2">
-            <Search className="w-3.5 h-3.5 text-[#718078] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search health topics..."
-              aria-label="Search health topics"
-              className="w-full pl-8 pr-3 py-2 text-xs bg-[#F7F9F7] border border-[#E5ECE7] rounded-full text-[#17251E]"
-            />
-          </form>
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setMobileOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-[#17251E] hover:bg-[#E8F5E9]"
-            >
-              {link.label}
-            </Link>
-          ))}
-          <div className="pt-2 border-t border-[#E5ECE7] flex gap-2">
-            {user ? (
-              <Link href="/dashboard" className="w-full">
-                <Button className="w-full rounded-full" size="sm">Go to Dashboard</Button>
-              </Link>
-            ) : (
-              <>
-                <Link href="/login" className="flex-1">
-                  <Button className="w-full rounded-full" size="sm" variant="outline">Login</Button>
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden border-t border-[#E5ECE7] bg-white">
+          <div className="px-4 py-4 space-y-3">
+            <nav aria-label="Mobile navigation" className="flex flex-col space-y-1">
+              {navLinks.map((item) => (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  aria-current={item.isActive ? 'page' : undefined}
+                  className={`px-3.5 py-2.5 text-sm font-bold uppercase tracking-wider border-l-4 transition-colors ${
+                    item.isActive
+                      ? 'border-[#F5CE27] bg-[#F7F9F7] text-[#4B5550]'
+                      : 'border-transparent text-[#17251E] hover:bg-[#F7F9F7] hover:text-[#176b53]'
+                  }`}
+                >
+                  {item.label}
                 </Link>
-                <Link href="/register" className="flex-1">
-                  <Button className="w-full rounded-full" size="sm">Sign Up</Button>
-                </Link>
-              </>
-            )}
+              ))}
+            </nav>
+
+            <div className="pt-3 border-t border-[#E5ECE7]">
+              {user ? (
+                <div className="flex flex-col gap-2">
+                  <Link
+                    href="/dashboard"
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium text-[#17251E] hover:bg-[#F7F9F7]"
+                  >
+                    <LayoutDashboard className="w-4 h-4 text-[#718078]" />
+                    Dashboard
+                  </Link>
+                  <Link
+                    href="/dashboard/profile"
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium text-[#17251E] hover:bg-[#F7F9F7]"
+                  >
+                    <User className="w-4 h-4 text-[#718078]" />
+                    Profile &amp; Privacy
+                  </Link>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={handleLogout}
+                    className="w-full justify-center"
+                  >
+                    <LogOut className="w-4 h-4 mr-1.5" />
+                    Sign Out
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-[#17251E] bg-white border border-[#5E7066] hover:bg-[#F7F9F7] transition-colors"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="inline-flex items-center justify-center px-4 py-2.5 text-sm font-bold text-[#17251E] bg-[#F5CE27] hover:bg-[#E5BE1A] transition-colors"
+                  >
+                    Join now!
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

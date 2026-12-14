@@ -14,6 +14,7 @@ import { Compass, ArrowRight, ShieldCheck } from 'lucide-react';
 const JOURNEY_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'timeline', label: 'Timeline' },
+  { id: 'conditions', label: 'Conditions' },
   { id: 'measurements', label: 'Measurements' },
   { id: 'symptoms', label: 'Symptoms' },
   { id: 'medicines', label: 'Medications' },
@@ -60,6 +61,7 @@ export default function HealthJourneyPage() {
 
   useEffect(() => {
     const endpointMap = {
+      conditions: ['/api/journey/conditions', 'conditions'],
       measurements: ['/api/journey/measurements?limit=15', 'measurements'],
       symptoms: ['/api/journey/symptoms?limit=15', 'symptoms'],
       medicines: ['/api/journey/medicines', 'medicines'],
@@ -225,9 +227,10 @@ export default function HealthJourneyPage() {
                     <div key={row.id} className="py-3 flex items-center justify-between gap-3 text-xs">
                       <div className="min-w-0">
                         <div className="font-semibold text-[#17251E] truncate">
-                          {row.title || row.name || row.foodName || row.type || row.beverageType || 'Record'}
+                          {row.title || row.name || row.condition?.name || row.foodName || row.type || row.beverageType || 'Record'}
                         </div>
                         <div className="text-[#718078] truncate">
+                          {row.condition?.category && `${row.condition.category} • ${row.isPublicOnProfile ? 'Shared on Profile' : 'Private'}`}
                           {row.value !== undefined && `${row.value} ${row.unit || ''}`}
                           {row.calories !== undefined && `${Math.round(row.calories)} kcal`}
                           {row.amountMl !== undefined && `${row.amountMl} ml`}

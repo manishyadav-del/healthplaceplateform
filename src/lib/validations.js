@@ -10,6 +10,8 @@ export const registerSchema = z.object({
     .min(8, 'Password must be at least 8 characters')
     .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
     .regex(/[0-9]/, 'Password must contain at least one number'),
+  dateOfBirth: z.string().optional().nullable(),
+  isCaregiver: z.boolean().optional(),
 });
 
 export const loginSchema = z.object({
@@ -27,6 +29,31 @@ export const profileSchema = z.object({
   preferredTopics: z.string().optional().nullable(),
   healthInterests: z.string().optional().nullable(),
   location: z.string().max(100).optional().nullable(),
+  profileVisibility: z.enum(['PRIVATE', 'MEMBERS_ONLY', 'PUBLIC']).optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters').max(128),
+});
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Password is required to delete your account'),
+  confirmation: z.literal('DELETE', {
+    errorMap: () => ({ message: 'Type DELETE to confirm account deletion' }),
+  }),
+});
+
+export const userConditionCreateSchema = z.object({
+  conditionId: z.string().uuid('Valid conditionId is required'),
+  diagnosedYear: z.number().int().min(1900).max(new Date().getFullYear()).optional().nullable(),
+  status: z.string().trim().max(40).optional().nullable(),
+});
+
+export const userConditionUpdateSchema = z.object({
+  diagnosedYear: z.number().int().min(1900).max(new Date().getFullYear()).optional().nullable(),
+  status: z.string().trim().max(40).optional().nullable(),
+  isPublicOnProfile: z.boolean().optional(),
 });
 
 export const symptomSchema = z.object({

@@ -3,9 +3,9 @@ import { ClientErrorMonitor } from '@/components/monitoring/ClientErrorMonitor';
 import { ToastProvider } from '@/components/ui/Toast';
 
 export const metadata = {
-  title: 'Personal Health Platform — Private Health Journey & Community',
+  title: 'HealthHub — Personal Health Journey & Community',
   description:
-    'Learn about health, privately track your health journey, connect with supportive communities, and manage your personal wellness.',
+    'Learn from reviewed health articles, privately track your health journey, and connect with supportive communities.',
 };
 
 export default function RootLayout({ children }) {
