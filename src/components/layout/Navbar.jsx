@@ -33,6 +33,12 @@ const BASE_NAV_LINKS = [
       pathname.startsWith('/community/'),
   },
   {
+    id: 'events',
+    href: '/events',
+    label: 'EVENTS',
+    match: (pathname) => pathname === '/events' || pathname.startsWith('/events/'),
+  },
+  {
     id: 'my-health',
     href: '/dashboard',
     label: 'MY HEALTH',

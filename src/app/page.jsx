@@ -2,45 +2,140 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import {
-  Heart,
-  Sparkles,
-  ArrowUpRight,
-  Users,
   BookOpen,
+  Users,
+  HeartPulse,
   MessageSquare,
   ShieldCheck,
+  Clock,
+  Activity,
+  Pill,
+  Stethoscope,
+  ThumbsUp,
+  Heart,
+  Sparkles,
+  Lock,
+  Smile,
+  Image as ImageIcon,
 } from 'lucide-react';
 
-const VALUE_PILLARS = [
-  { title: 'Listen', subtitle: 'Be heard without judgment' },
-  { title: 'Connect', subtitle: 'Meet people with shared experiences' },
-  { title: 'Learn', subtitle: 'Discover practical experience' },
-  { title: 'Support', subtitle: 'Give and receive encouragement' },
+const INTENT_TABS = [
+  {
+    id: 'community',
+    label: 'Meet others like me',
+    icon: Users,
+    steps: [
+      {
+        num: '1',
+        title: 'Share your story',
+        description:
+          'Introduce yourself to the community. Share as little, or as much, about your health journey and the support you are looking for.',
+      },
+      {
+        num: '2',
+        title: 'Find your community',
+        description:
+          'Browse condition and wellness communities where you can make helpful connections and be part of a respectful space.',
+      },
+      {
+        num: '3',
+        title: 'Join the discussion',
+        description:
+          'Find practical answers, offer encouragement, and feel supported by people who understand what you are going through.',
+      },
+    ],
+  },
+  {
+    id: 'conditions',
+    label: 'Learn about my condition',
+    icon: BookOpen,
+    steps: [
+      {
+        num: '1',
+        title: 'Explore conditions',
+        description:
+          'Search our condition directory to read clear overviews and find communities focused on the topics you care about.',
+      },
+      {
+        num: '2',
+        title: 'Read health articles',
+        description:
+          'Browse educational guides across nutrition, sleep, preventive care, and daily habits in the HealthHub library.',
+      },
+      {
+        num: '3',
+        title: 'Save to My Health',
+        description:
+          'Keep conditions in your private Health Journey and decide if or when you ever want to display them on your profile.',
+      },
+    ],
+  },
+  {
+    id: 'track',
+    label: 'Track my health',
+    icon: HeartPulse,
+    steps: [
+      {
+        num: '1',
+        title: 'Log daily metrics',
+        description:
+          'Record weight, blood pressure, heart rate, sleep, water intake, and nutrition in one organized dashboard.',
+      },
+      {
+        num: '2',
+        title: 'Manage medicines & visits',
+        description:
+          'Keep track of active medications, dose schedules, symptoms, and upcoming appointments in one place.',
+      },
+      {
+        num: '3',
+        title: 'Keep records private',
+        description:
+          'Your measurements, journal entries, and uploaded documents stay private by default under your control.',
+      },
+    ],
+  },
 ];
-
-const TOPIC_GLYPHS = ['◌', '♡', '☼', '✿', '⌁', '✧'];
 
 export default function HomePage() {
   const [user, setUser] = useState(null);
+  const [activeTab, setActiveTab] = useState('community');
+
+  const [articles, setArticles] = useState([]);
+  const [articlesLoading, setArticlesLoading] = useState(true);
 
   const [communities, setCommunities] = useState([]);
   const [communitiesLoading, setCommunitiesLoading] = useState(true);
   const [communitiesError, setCommunitiesError] = useState('');
 
-  const [articles, setArticles] = useState([]);
-  const [articlesLoading, setArticlesLoading] = useState(true);
-  const [articlesError, setArticlesError] = useState('');
+  const [conditions, setConditions] = useState([]);
+  const [conditionsLoading, setConditionsLoading] = useState(true);
+
+  const fetchArticles = useCallback(async (signal) => {
+    setArticlesLoading(true);
+    try {
+      const res = await fetch('/api/health/articles?limit=2', { signal });
+      if (!res.ok) return;
+      const data = await res.json();
+      setArticles(data.articles || []);
+    } catch {
+      // Fail silently for tab preview
+    } finally {
+      setArticlesLoading(false);
+    }
+  }, []);
 
   const fetchCommunities = useCallback(async (signal) => {
     setCommunitiesLoading(true);
     setCommunitiesError('');
     try {
-      const res = await fetch('/api/communities?limit=6', { signal });
+      const res = await fetch('/api/communities?limit=3', { signal });
       if (!res.ok) throw new Error('Unable to load communities.');
       const data = await res.json();
       setCommunities(data.communities || []);
@@ -53,20 +148,17 @@ export default function HomePage() {
     }
   }, []);
 
-  const fetchArticles = useCallback(async (signal) => {
-    setArticlesLoading(true);
-    setArticlesError('');
+  const fetchConditions = useCallback(async (signal) => {
+    setConditionsLoading(true);
     try {
-      const res = await fetch('/api/health/articles?limit=3', { signal });
-      if (!res.ok) throw new Error('Unable to load health resources.');
+      const res = await fetch('/api/conditions?limit=3', { signal });
+      if (!res.ok) return;
       const data = await res.json();
-      setArticles(data.articles || []);
-    } catch (err) {
-      if (err?.name !== 'AbortError') {
-        setArticlesError(err.message || 'Failed to load health resources.');
-      }
+      setConditions(data.conditions || []);
+    } catch {
+      // Fail silently for tab preview
     } finally {
-      setArticlesLoading(false);
+      setConditionsLoading(false);
     }
   }, []);
 
@@ -80,396 +172,483 @@ export default function HomePage() {
       })
       .catch(() => {});
 
-    fetchCommunities(controller.signal);
     fetchArticles(controller.signal);
+    fetchCommunities(controller.signal);
+    fetchConditions(controller.signal);
 
     return () => controller.abort();
-  }, [fetchCommunities, fetchArticles]);
+  }, [fetchArticles, fetchCommunities, fetchConditions]);
+
+  const currentTab = INTENT_TABS.find((t) => t.id === activeTab) || INTENT_TABS[0];
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#18372f]">
+    <div className="min-h-screen flex flex-col bg-white text-[#17251E]">
       <Navbar />
 
-      <main className="flex-1">
-        {/* 1. Warm Cream Hero */}
-        <section className="bg-[#fbfaf6] py-14 md:py-20 px-4 sm:px-6 lg:px-[9%]">
-          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center min-h-[440px]">
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[1.7px] text-[#176b53] mb-3.5">
-                YOU DON&apos;T HAVE TO FIGURE IT OUT ALONE
-              </p>
-              <h1 className="text-4xl sm:text-5xl lg:text-[62px] font-extrabold leading-[1.08] tracking-[-0.04em] text-[#18372f] mb-5">
-                Real people.
-                <br />
-                <em className="not-italic text-[#176b53]">Shared experiences.</em>
-                <br />
-                Stronger together.
-              </h1>
-              <p className="text-[16px] text-[#718078] max-w-[490px] leading-relaxed mb-7">
-                Connect with people who understand your health journey, learn from their experiences, and find support at every step.
-              </p>
+      {/* 1. Hero Section */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#E1F2EE] via-[#ECF7F4] to-[#E5F3F0] pt-10 pb-20 md:pt-14 md:pb-24">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          {/* Left Copy */}
+          <div className="lg:col-span-5 space-y-5">
+            <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-normal tracking-tight leading-[1.07] text-[#17251E]">
+              Find Your
+              <br />
+              Community.
+              <br />
+              Find Your
+              <br />
+              Strength.
+            </h1>
 
-              <div className="flex flex-wrap items-center gap-4">
-                <Link
-                  href={user ? '/community/feed' : '/communities'}
-                  className="inline-block bg-[#176b53] hover:bg-[#124b3b] text-white px-5 py-3.5 rounded-[7px] text-[13px] font-bold transition-colors"
-                >
-                  Find your community &rarr;
-                </Link>
-                <a
-                  href="#how"
-                  className="text-[#176b53] hover:underline text-[13px] font-bold"
-                >
-                  See how it works
-                </a>
-              </div>
+            <p className="text-base sm:text-[17px] text-[#2E3D35] max-w-sm leading-relaxed">
+              Harness the power of your health insights through shared experience, private tracking, and trusted resources.
+            </p>
+          </div>
 
-              <div className="flex items-center gap-3.5 mt-10 text-xs">
-                <span className="bg-[#e7eee7] text-[#176b53] font-extrabold rounded-full px-3 py-2 tracking-wide">
-                  J &nbsp;M &nbsp;A &nbsp;+
-                </span>
-                <div>
-                  <strong className="block text-[#18372f]">A community that listens</strong>
-                  <small className="block text-[#718078] text-[11px]">
-                    Support, knowledge, and connection
-                  </small>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Stylized Circle + Floating Cards */}
-            <div className="relative h-[340px] sm:h-[360px] flex items-center justify-center">
+          {/* Right Concentric Hexagon Network */}
+          <div className="lg:col-span-7 flex flex-col items-center justify-center">
+            <div className="relative w-full max-w-[520px] h-[360px] sm:h-[400px] flex items-center justify-center">
+              {/* Concentric Dashed Rings */}
               <div
                 aria-hidden="true"
-                className="w-[280px] h-[280px] sm:w-[320px] sm:h-[320px] rounded-full bg-[#e5eee6]"
+                className="absolute w-[390px] h-[390px] rounded-full border border-dashed border-[#8EC6BA]/60"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute w-[295px] h-[295px] rounded-full border border-dashed border-[#8EC6BA]/70"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute w-[205px] h-[205px] rounded-full border border-dashed border-[#8EC6BA]/80"
               />
 
-              {/* Stylized Community Silhouettes */}
-              <div aria-hidden="true" className="absolute w-[280px] sm:w-[300px] h-[220px] flex items-end justify-center">
-                <div className="relative w-full h-full">
-                  <div className="absolute left-1 bottom-0 w-[86px] sm:w-[95px] h-[155px] rounded-[50px_50px_12px_12px] bg-[#719a82] -rotate-6">
-                    <div className="w-[60px] h-[64px] rounded-full bg-[#654b40] absolute -top-11 left-3.5" />
-                  </div>
-                  <div className="absolute left-1/2 -translate-x-1/2 bottom-0 w-[92px] sm:w-[98px] h-[195px] rounded-[50px_50px_12px_12px] bg-[#e6b28f] z-10">
-                    <div className="w-[62px] h-[66px] rounded-full bg-[#493831] absolute -top-12 left-4" />
-                  </div>
-                  <div className="absolute right-1 bottom-0 w-[86px] sm:w-[95px] h-[155px] rounded-[50px_50px_12px_12px] bg-[#b9a2d0] rotate-6">
-                    <div className="w-[60px] h-[64px] rounded-full bg-[#3e3431] absolute -top-11 left-3.5" />
-                  </div>
+              {/* Central Hexagon Photo */}
+              <div
+                className="relative z-10 w-44 h-48 sm:w-48 sm:h-52 bg-[#1D7650] p-[2.5px]"
+                style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+              >
+                <div
+                  className="relative w-full h-full bg-white overflow-hidden"
+                  style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                >
+                  <Image
+                    src="/images/hero-wellness.jpg"
+                    alt="HealthHub community wellness"
+                    fill
+                    priority
+                    sizes="192px"
+                    className="object-cover"
+                  />
                 </div>
               </div>
 
-              {/* Floating Card 1 */}
-              <div className="absolute left-0 top-6 z-20 bg-white px-4 py-3 rounded-[10px] shadow-[0_12px_35px_rgba(36,75,56,0.11)] flex items-start gap-2.5">
-                <Heart className="w-5 h-5 text-[#d67c76] shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <strong className="block text-xs text-[#18372f]">You are not alone</strong>
-                  <small className="block text-[10px] text-[#718078]">
-                    Find people who get it.
-                  </small>
+              {/* Upper Small Hexagon Photo */}
+              <div
+                className="hidden sm:block absolute top-8 left-1/2 -translate-x-16 z-20 w-16 h-[72px] bg-[#1D7650] p-[2px]"
+                style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+              >
+                <div
+                  className="relative w-full h-full bg-white overflow-hidden"
+                  style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                >
+                  <Image
+                    src="/images/healthy-food.jpg"
+                    alt="Everyday wellness and nutrition"
+                    fill
+                    sizes="64px"
+                    className="object-cover"
+                  />
                 </div>
               </div>
 
-              {/* Floating Card 2 */}
-              <div className="absolute right-0 bottom-6 z-20 bg-white px-4 py-3 rounded-[10px] shadow-[0_12px_35px_rgba(36,75,56,0.11)] flex items-start gap-2.5">
-                <Sparkles className="w-5 h-5 text-[#176b53] shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <strong className="block text-xs text-[#18372f]">Share what helps</strong>
-                  <small className="block text-[10px] text-[#718078]">
-                    Learn from lived experience.
-                  </small>
+              {/* Bottom-Right Small Hexagon Node */}
+              <div
+                className="hidden sm:flex absolute bottom-6 right-1/3 z-20 w-16 h-[72px] bg-[#1D7650] p-[2px] items-center justify-center"
+                style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+              >
+                <div
+                  className="w-full h-full bg-[#E8F5E9] flex items-center justify-center text-[#124B35]"
+                  style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                >
+                  <Users className="w-6 h-6" aria-hidden="true" />
                 </div>
+              </div>
+
+              {/* Pale Outlined Hexagon Clusters */}
+              <div
+                aria-hidden="true"
+                className="hidden sm:block absolute left-10 top-1/2 -translate-y-4 w-12 h-14 bg-[#8EC6BA]/60 p-[1.5px]"
+                style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+              >
+                <div
+                  className="w-full h-full bg-[#EAF6F3]"
+                  style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                />
+              </div>
+              <div
+                aria-hidden="true"
+                className="hidden sm:block absolute left-20 top-1/2 translate-y-4 w-11 h-12 bg-[#8EC6BA]/50 p-[1.5px]"
+                style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+              >
+                <div
+                  className="w-full h-full bg-[#EAF6F3]"
+                  style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                />
+              </div>
+
+              {/* Orbiting Icon Hexagons */}
+              <div
+                aria-hidden="true"
+                className="absolute top-14 left-16 z-20 w-9 h-10 bg-[#8EC6BA] p-[1.5px]"
+                style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+              >
+                <div
+                  className="w-full h-full bg-white flex items-center justify-center text-[#1D7650]"
+                  style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                >
+                  <ThumbsUp className="w-3.5 h-3.5" />
+                </div>
+              </div>
+
+              <div
+                aria-hidden="true"
+                className="absolute bottom-14 left-24 z-20 w-9 h-10 bg-[#8EC6BA] p-[1.5px]"
+                style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+              >
+                <div
+                  className="w-full h-full bg-white flex items-center justify-center text-[#124B35]"
+                  style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                </div>
+              </div>
+
+              {/* Upper-Right Quote Card */}
+              <div className="hidden sm:block absolute top-10 right-0 z-30 max-w-[235px] bg-white border border-[#1D7650]/55 rounded-md px-4 py-3.5">
+                <span
+                  aria-hidden="true"
+                  className="block text-3xl leading-none font-serif text-[#1D7650] -mt-6 mb-0.5 select-none"
+                >
+                  &ldquo;
+                </span>
+                <p className="text-xs text-[#1D7650] leading-relaxed">
+                  Keep your health records private by default, and connect with supportive communities when you choose.
+                </p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#17251E] mt-2">
+                  HEALTHHUB <span className="text-[#718078] font-normal">{'//'} PRIVACY FIRST</span>
+                </p>
               </div>
             </div>
-          </div>
-        </section>
 
-        {/* 2. Four Values Strip */}
-        <section
-          id="how"
-          className="border-b border-[#e5ece7] py-6 px-4 sm:px-6 lg:px-[9%]"
+            {/* Subtle Dot Indicators */}
+            <div aria-hidden="true" className="flex items-center gap-1.5 mt-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1D7650]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#8EC6BA]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#8EC6BA]" />
+            </div>
+          </div>
+        </div>
+
+        {/* Gentle Curved Bottom Transition */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 overflow-hidden leading-none pointer-events-none"
         >
-          <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4">
-            {VALUE_PILLARS.map((item) => (
-              <div key={item.title} className="border-l-2 border-[#dcebe0] pl-4">
-                <strong className="block text-sm font-bold text-[#18372f]">
-                  {item.title}
-                </strong>
-                <small className="block text-[11px] text-[#718078]">
-                  {item.subtitle}
-                </small>
+          <svg
+            viewBox="0 0 1440 44"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-full h-7 sm:h-10"
+            preserveAspectRatio="none"
+          >
+            <path d="M0 44C480 0 960 0 1440 44H0Z" fill="#FFFFFF" />
+          </svg>
+        </div>
+      </section>
+
+      {/* 2. "Getting started is easy!" Section */}
+      <main className="flex-1 bg-gradient-to-b from-white via-white to-[#F2F9F7]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 space-y-10">
+          {/* Heading & Pill Selector */}
+          <div className="text-center space-y-6">
+            <h2 className="text-2xl sm:text-[28px] font-bold text-[#17251E]">
+              Getting started is easy!
+            </h2>
+
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 bg-[#EAF4F2] rounded-2xl sm:rounded-full p-2 sm:px-5 sm:py-2.5">
+              <span className="text-sm font-bold text-[#17251E] px-2">I want to...</span>
+              {INTENT_TABS.map((tab) => {
+                const TabIcon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    aria-pressed={isActive}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#124B35] text-white'
+                        : 'bg-white text-[#17251E] hover:bg-[#F7F9F7]'
+                    }`}
+                  >
+                    <TabIcon className="w-4 h-4" aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3 Numbered Steps */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-1">
+            {currentTab.steps.map((step) => (
+              <div key={step.num} className="flex items-start gap-4">
+                <span className="text-5xl font-light leading-none text-[#1D7650] select-none">
+                  {step.num}
+                </span>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-[#17251E]">{step.title}</h3>
+                  <p className="text-xs text-[#44584D] leading-relaxed">{step.description}</p>
+                </div>
               </div>
             ))}
           </div>
-        </section>
 
-        {/* 3. Explore the Community (Real Communities from API) */}
-        <section
-          id="conditions"
-          className="py-16 md:py-20 px-4 sm:px-6 lg:px-[9%]"
-        >
-          <div className="max-w-7xl mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-[1.7px] text-[#176b53] mb-3">
-                  EXPLORE THE COMMUNITY
-                </p>
-                <h2 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#18372f] mb-2">
-                  Find people who understand
-                </h2>
-                <p className="text-sm text-[#718078]">
-                  Explore groups by health topic and connect at your own pace.
-                </p>
+          {/* 3 Preview Cards Row */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Card 1: Profile Builder */}
+            <div className="bg-white rounded-md border border-[#E5ECE7] p-6 flex flex-col items-center justify-between text-center gap-4">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#17251E]">
+                PROFILE BUILDER
+              </p>
+
+              {/* Honeycomb Accent + Privacy Emblem */}
+              <div className="relative flex items-center justify-center w-full py-1">
+                <div
+                  aria-hidden="true"
+                  className="flex items-center gap-1 text-[#F5CE27]/70 mr-2"
+                >
+                  <span
+                    className="w-7 h-8 border border-[#F5CE27]/70 block"
+                    style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                  />
+                  <span
+                    className="w-7 h-8 border border-[#F5CE27]/50 block -mt-4"
+                    style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                  />
+                </div>
+
+                <div className="w-16 h-16 rounded-full bg-[#E8F5E9] border border-[#1D7650]/30 flex items-center justify-center text-[#124B35] shrink-0">
+                  <Lock className="w-7 h-7" aria-hidden="true" />
+                </div>
+
+                <div
+                  aria-hidden="true"
+                  className="flex items-center gap-1 text-[#F5CE27]/70 ml-2"
+                >
+                  <span
+                    className="w-7 h-8 border border-[#F5CE27]/50 block -mt-4"
+                    style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                  />
+                  <span
+                    className="w-7 h-8 border border-[#F5CE27]/70 block"
+                    style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+                  />
+                </div>
               </div>
-              <Link
-                href="/communities"
-                className="text-[#176b53] hover:underline text-[13px] font-bold shrink-0"
-              >
-                Browse all topics &rarr;
-              </Link>
+
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#17251E]">
+                  HEALTHHUB MEMBER <span className="text-[#1D7650]">{'//'}</span>
+                </p>
+                <p className="text-xs text-[#5E7066]">Private by Default</p>
+              </div>
             </div>
 
-            {communitiesLoading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                <Skeleton className="h-20 rounded-[9px]" />
-                <Skeleton className="h-20 rounded-[9px]" />
-                <Skeleton className="h-20 rounded-[9px]" />
-                <Skeleton className="h-20 rounded-[9px]" />
-                <Skeleton className="h-20 rounded-[9px]" />
-                <Skeleton className="h-20 rounded-[9px]" />
-              </div>
-            ) : communitiesError ? (
-              <ErrorState message={communitiesError} onRetry={() => fetchCommunities()} />
-            ) : communities.length === 0 ? (
-              <div className="border border-[#e5ece7] rounded-[9px] p-6 text-sm text-[#718078]">
-                No communities are available yet.{' '}
-                <Link href="/conditions" className="text-[#176b53] font-semibold hover:underline">
-                  Explore conditions &rarr;
-                </Link>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {communities.slice(0, 6).map((comm, idx) => (
-                  <Link
-                    key={comm.id}
-                    href={`/communities/${comm.slug}`}
-                    className="group border border-[#e5ece7] rounded-[9px] p-4 sm:p-[18px] flex items-center gap-3.5 text-[#176b53] hover:border-[#a9cbb5] hover:shadow-[0_12px_30px_rgba(36,75,56,0.06)] transition-all"
-                  >
-                    <span className="text-xl shrink-0" aria-hidden="true">
-                      {TOPIC_GLYPHS[idx % TOPIC_GLYPHS.length]}
-                    </span>
-                    <span className="flex-1 min-w-0 text-[#18372f]">
-                      <strong className="block text-[13px] font-bold group-hover:text-[#176b53] truncate">
-                        {comm.name}
-                      </strong>
-                      <small className="block text-[11px] text-[#718078] truncate">
-                        {comm._count?.members ?? 0} members &middot; {comm.category}
-                      </small>
-                    </span>
-                    <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* 4. From the Community (Soft Sage Band) */}
-        <section
-          id="community"
-          className="bg-[#f3f7f3] py-16 md:py-20 px-4 sm:px-6 lg:px-[9%]"
-        >
-          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-            <div className="lg:col-span-5 space-y-4">
-              <p className="text-[10px] font-extrabold uppercase tracking-[1.7px] text-[#176b53]">
-                FROM THE COMMUNITY
-              </p>
-              <h2 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#18372f]">
-                Conversations that make a difference
-              </h2>
-              <p className="text-sm text-[#718078] leading-relaxed pb-2">
-                A welcoming space to ask questions, share what you&apos;ve learned, and encourage one another—with private health tracking kept separate by default.
-              </p>
-              <Link
-                href={user ? '/community/feed' : '/communities'}
-                className="inline-block px-5 py-3 rounded-[7px] border border-[#176b53] text-[#176b53] hover:bg-[#176b53] hover:text-white text-[13px] font-bold transition-colors"
-              >
-                Join the conversation
-              </Link>
-            </div>
-
-            <div className="lg:col-span-7 grid gap-4">
-              {/* Highlight Card 1: Real Community Topics */}
-              <div className="bg-white border border-[#e5ece7] rounded-[11px] p-5 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-full bg-[#f5ddd3] text-[#a75d48] font-extrabold text-sm grid place-items-center shrink-0">
-                    <Users className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <strong className="block text-xs text-[#18372f]">
-                      Peer Support &amp; Condition Circles
-                    </strong>
-                    <small className="block text-[11px] text-[#718078]">
-                      Moderated discussions &bull; Optional anonymous posting
-                    </small>
+            {/* Card 2: Real Communities or Conditions */}
+            <div className="bg-white rounded-md border border-[#E5ECE7] p-6 flex flex-col justify-between">
+              {activeTab === 'conditions' ? (
+                conditionsLoading ? (
+                  <div className="space-y-3">
+                    <Skeleton className="h-12 rounded" />
+                    <Skeleton className="h-12 rounded" />
                   </div>
-                </div>
-                <p className="text-xs text-[#718078] leading-relaxed">
-                  Join condition-focused groups, bookmark helpful discussions, and share personal experiences only when you explicitly choose to publish.
-                </p>
-                <div className="pt-3 border-t border-[#e5ece7] flex items-center justify-between text-[11px] text-[#176b53] font-semibold">
-                  <Link href="/communities" className="hover:underline inline-flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                    Browse communities
-                  </Link>
-                  <Link href="/conditions" className="hover:underline">
-                    Condition directory &rarr;
-                  </Link>
-                </div>
-              </div>
-
-              {/* Highlight Card 2: Private Health Journey */}
-              <div className="bg-white border border-[#e5ece7] rounded-[11px] p-5 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-full bg-[#e9e1f4] text-[#79639b] font-extrabold text-sm grid place-items-center shrink-0">
-                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <strong className="block text-xs text-[#18372f]">
-                      Private Health Tracking
-                    </strong>
-                    <small className="block text-[11px] text-[#718078]">
-                      Measurements &bull; Medications &bull; Appointments &bull; Journal
-                    </small>
+                ) : conditions.length === 0 ? (
+                  <div className="text-xs text-[#5E7066] my-auto">
+                    Explore conditions and related health resources in our directory.
                   </div>
+                ) : (
+                  <div className="divide-y divide-[#F0F5F2]">
+                    {conditions.slice(0, 2).map((cond) => (
+                      <Link
+                        key={cond.id}
+                        href={`/conditions/${cond.slug}`}
+                        className="group flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+                      >
+                        <Stethoscope className="w-4 h-4 text-[#1D7650] shrink-0 mt-1" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#17251E] group-hover:text-[#124B35] truncate">
+                            {cond.name}
+                          </p>
+                          <p className="text-xs text-[#718078] truncate">{cond.category}</p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )
+              ) : communitiesLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-12 rounded" />
+                  <Skeleton className="h-12 rounded" />
                 </div>
-                <p className="text-xs text-[#718078] leading-relaxed">
-                  Keep vitals, symptoms, nutrition, sleep, and medical documents organized privately in your Health Journey—never shared without your consent.
-                </p>
-                <div className="pt-3 border-t border-[#e5ece7] flex items-center justify-between text-[11px] text-[#176b53] font-semibold">
-                  <Link
-                    href={user ? '/dashboard' : '/register'}
-                    className="hover:underline inline-flex items-center gap-1.5"
-                  >
-                    {user ? 'Open My Health Dashboard' : 'Create private account'}
-                  </Link>
-                  <Link href="/treatments" className="hover:underline">
-                    Explore treatments &rarr;
-                  </Link>
+              ) : communitiesError ? (
+                <ErrorState message={communitiesError} onRetry={() => fetchCommunities()} />
+              ) : communities.length === 0 ? (
+                <div className="text-xs text-[#5E7066] my-auto">
+                  Communities will appear here once created.
                 </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Dark Green Banner CTA */}
-        <section className="px-4 sm:px-6 lg:px-[9%] pt-14 md:pt-16">
-          <div className="max-w-7xl mx-auto bg-[#124b3b] text-white rounded-[14px] p-7 sm:px-12 sm:py-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
-              <p className="text-[10px] font-extrabold uppercase tracking-[1.7px] text-[#b8d9c4]">
-                YOUR JOURNEY MATTERS
-              </p>
-              <h2 className="text-2xl sm:text-[34px] font-extrabold leading-[1.15] tracking-[-0.02em]">
-                There is a place for you here.
-              </h2>
-              <p className="text-[13px] text-[#d1e2d8] leading-relaxed">
-                Join a thoughtful community built around listening, learning, and supporting each other.
-              </p>
-            </div>
-            <Link
-              href={user ? '/dashboard' : '/register'}
-              className="inline-block bg-white text-[#124b3b] hover:bg-[#f3f7f3] px-5 py-3.5 rounded-[7px] text-[13px] font-bold whitespace-nowrap transition-colors shrink-0"
-            >
-              {user ? 'Open your dashboard' : 'Create your free account'} &rarr;
-            </Link>
-          </div>
-        </section>
-
-        {/* 6. Explore Health Resources (Real Articles from API) */}
-        <section
-          id="resources"
-          className="py-16 md:py-20 px-4 sm:px-6 lg:px-[9%]"
-        >
-          <div className="max-w-7xl mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-[1.7px] text-[#176b53] mb-3">
-                  LEARN AT YOUR OWN PACE
-                </p>
-                <h2 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-[-0.03em] text-[#18372f] mb-2">
-                  Explore health resources
-                </h2>
-                <p className="text-sm text-[#718078]">
-                  Helpful starting points for informed conversations with your care team.
-                </p>
-              </div>
-              <Link
-                href="/health"
-                className="text-[#176b53] hover:underline text-[13px] font-bold shrink-0"
-              >
-                Visit resource library &rarr;
-              </Link>
-            </div>
-
-            {articlesLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <Skeleton className="h-64 rounded-[10px]" />
-                <Skeleton className="h-64 rounded-[10px]" />
-                <Skeleton className="h-64 rounded-[10px]" />
-              </div>
-            ) : articlesError ? (
-              <ErrorState message={articlesError} onRetry={() => fetchArticles()} />
-            ) : articles.length === 0 ? (
-              <div className="border border-[#e5ece7] rounded-[10px] p-6 text-sm text-[#718078] flex items-center gap-3">
-                <BookOpen className="w-5 h-5 text-[#176b53]" aria-hidden="true" />
-                <span>Published health articles will appear here soon.</span>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {articles.slice(0, 3).map((article, idx) => {
-                  const artStyles = [
-                    { bg: 'bg-[#e8f0e7]', text: 'text-[#6e9c76]', glyph: '✳' },
-                    { bg: 'bg-[#f7eedc]', text: 'text-[#c69a4b]', glyph: '☼' },
-                    { bg: 'bg-[#e8edf4]', text: 'text-[#7893b0]', glyph: '≈' },
-                  ][idx % 3];
-
-                  return (
-                    <article
-                      key={article.id}
-                      className="border border-[#e5ece7] rounded-[10px] overflow-hidden pb-5 flex flex-col justify-between bg-white"
+              ) : (
+                <div className="divide-y divide-[#F0F5F2]">
+                  {communities.slice(0, 2).map((comm) => (
+                    <Link
+                      key={comm.id}
+                      href={`/communities/${comm.slug}`}
+                      className="group flex items-start gap-3 py-3 first:pt-0 last:pb-0"
                     >
-                      <div>
-                        <div
-                          className={`h-[135px] ${artStyles.bg} ${artStyles.text} grid place-items-center text-6xl select-none`}
-                          aria-hidden="true"
-                        >
-                          {artStyles.glyph}
-                        </div>
-                        <div className="px-4 pt-4 space-y-2">
-                          <small className="block text-[#176b53] text-[10px] font-extrabold uppercase tracking-wider">
-                            {article.category?.name || 'WELLBEING'}
-                          </small>
-                          <h3 className="text-[16px] font-bold leading-snug text-[#18372f] min-h-[44px] line-clamp-2">
-                            {article.title}
-                          </h3>
-                        </div>
+                      <MessageSquare className="w-4 h-4 text-[#F5CE27] shrink-0 mt-1" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#17251E] group-hover:text-[#124B35] truncate">
+                          {comm.name}
+                        </p>
+                        <p className="text-xs text-[#718078] truncate">
+                          {comm._count?.members ?? 0} members &bull; {comm._count?.posts ?? 0} discussions
+                        </p>
                       </div>
-                      <div className="px-4 pt-3">
-                        <Link
-                          href={`/health/articles/${article.slug}`}
-                          className="text-[#176b53] hover:underline text-[13px] font-bold"
-                        >
-                          Read article &rarr;
-                        </Link>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Card 3: Discussion / Health Articles / Tracking Preview */}
+            <div className="bg-white rounded-md border border-[#E5ECE7] p-6 flex flex-col justify-between gap-4">
+              {activeTab === 'track' ? (
+                <div className="space-y-3 my-auto">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href="/dashboard/measurements"
+                      className="p-2.5 rounded border border-[#E5ECE7] hover:border-[#1D7650] text-xs font-semibold text-[#17251E] flex items-center gap-2"
+                    >
+                      <Activity className="w-4 h-4 text-[#124B35]" />
+                      Vitals
+                    </Link>
+                    <Link
+                      href="/dashboard/medicines"
+                      className="p-2.5 rounded border border-[#E5ECE7] hover:border-[#1D7650] text-xs font-semibold text-[#17251E] flex items-center gap-2"
+                    >
+                      <Pill className="w-4 h-4 text-[#124B35]" />
+                      Medicines
+                    </Link>
+                    <Link
+                      href="/dashboard/sleep"
+                      className="p-2.5 rounded border border-[#E5ECE7] hover:border-[#1D7650] text-xs font-semibold text-[#17251E] flex items-center gap-2"
+                    >
+                      <Clock className="w-4 h-4 text-[#124B35]" />
+                      Sleep
+                    </Link>
+                    <Link
+                      href="/dashboard/journal"
+                      className="p-2.5 rounded border border-[#E5ECE7] hover:border-[#1D7650] text-xs font-semibold text-[#17251E] flex items-center gap-2"
+                    >
+                      <BookOpen className="w-4 h-4 text-[#124B35]" />
+                      Journal
+                    </Link>
+                  </div>
+                </div>
+              ) : activeTab === 'conditions' ? (
+                articlesLoading ? (
+                  <div className="space-y-2.5">
+                    <Skeleton className="h-10 rounded" />
+                    <Skeleton className="h-10 rounded" />
+                  </div>
+                ) : articles.length === 0 ? (
+                  <p className="text-xs text-[#5E7066] my-auto">
+                    Published articles will appear here.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[#F0F5F2]">
+                    {articles.slice(0, 2).map((article) => (
+                      <Link
+                        key={article.id}
+                        href={`/health/articles/${article.slug}`}
+                        className="group block py-2.5 first:pt-0 last:pb-0"
+                      >
+                        <p className="text-xs font-bold text-[#17251E] group-hover:text-[#124B35] line-clamp-1">
+                          {article.title}
+                        </p>
+                        <p className="text-[11px] text-[#718078] mt-0.5">
+                          {article.readTimeMinutes || 5} min read
+                          {article.category?.name ? ` • ${article.category.name}` : ''}
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <>
+                  <div className="space-y-3">
+                    <p className="text-xs text-[#17251E] leading-relaxed">
+                      Share questions, daily progress, or practical experiences with peers navigating similar health goals.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#17251E]">
+                      <span className="inline-flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5 text-[#1D7650]" aria-hidden="true" />
+                        Applause
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Heart className="w-3.5 h-3.5 text-[#1D7650]" aria-hidden="true" />
+                        Support
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <ThumbsUp className="w-3.5 h-3.5 text-[#1D7650]" aria-hidden="true" />
+                        Helpful
+                      </span>
+                    </div>
+                  </div>
+                  <Link
+                    href={user ? '/community/feed' : '/communities'}
+                    className="flex items-center justify-between border border-[#D5DED8] px-3 py-2 text-xs text-[#718078] hover:border-[#124B35] transition-colors"
+                  >
+                    <span>
+                      {user ? 'Write a post in Community...' : 'Join a community to reply...'}
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[#8A9A91]">
+                      <Smile className="w-3.5 h-3.5" aria-hidden="true" />
+                      <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
-        </section>
+        </div>
       </main>
+
+      {/* 3. Pre-Footer CTA Banner */}
+      <section className="bg-[#EAF4F2] border-t border-[#DCEAE6] py-8">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6 text-center sm:text-left">
+          <h2 className="text-lg sm:text-xl font-bold text-[#17251E]">
+            Join HealthHub to Take Control of Your Health Journey Today.
+          </h2>
+          <Link
+            href={user ? '/dashboard' : '/register'}
+            className="inline-flex items-center justify-center px-6 py-2.5 text-sm font-bold text-[#17251E] bg-[#F5CE27] hover:bg-[#E5BE1A] transition-colors shrink-0"
+          >
+            {user ? 'Open Dashboard' : 'Join for Free'}
+          </Link>
+        </div>
+      </section>
 
       <Footer />
     </div>

@@ -260,6 +260,24 @@ While standard lipid panels report LDL-C (the mass of cholesterol inside low-den
     });
   }
 
+  // Directory cards shown on /communities. update:{} keeps any edits made in the admin panel.
+  const directoryCommunities = [
+    { name: 'Heart, Blood, and Circulatory', slug: 'heart-blood-circulatory', category: 'Chronic Conditions', description: 'A warm community for anyone navigating heart or circulatory challenges.', icon: 'HeartPulse', accentColor: 'red', isFeatured: true, displayOrder: 1 },
+    { name: 'Mental Health and Behavior', slug: 'mental-health-behavior', category: 'Mental Wellbeing', description: 'A caring community for all mental health journeys.', icon: 'Brain', accentColor: 'amber', isFeatured: true, displayOrder: 2 },
+    { name: 'Chronic Pain', slug: 'chronic-pain', category: 'Chronic Conditions', description: 'Where understanding, support, and real talk about chronic pain come together.', icon: 'Activity', accentColor: 'blue', isFeatured: true, displayOrder: 3 },
+    { name: 'WomenLikeMe', slug: 'women-like-me', category: 'General Wellness', description: 'Women finding solutions together. Curated resources, trusted support, and personalized guidance.', icon: 'Sparkles', accentColor: 'red', isFeatured: true, displayOrder: 4 },
+    { name: 'Diabetes', slug: 'diabetes', category: 'Chronic Conditions', description: 'Connect, learn, and share with others on the Diabetes journey.', icon: 'Droplets', accentColor: 'orange', isFeatured: true, displayOrder: 5 },
+    { name: 'Chronic Kidney Disease (CKD)', slug: 'chronic-kidney-disease', category: 'Chronic Conditions', description: 'Explore CKD resources, join discussions, and find community.', icon: 'Stethoscope', accentColor: 'teal', isFeatured: true, displayOrder: 6 },
+  ];
+  for (const comm of directoryCommunities) {
+    await prisma.community.upsert({
+      where: { slug: comm.slug },
+      update: {},
+      create: { ...comm, rules: '1. Be respectful and supportive.\n2. Share experiences, not medical prescriptions.\n3. Protect your privacy.' },
+    });
+  }
+  await prisma.communityPageSetting.upsert({ where: { id: 'main' }, update: {}, create: { id: 'main' } });
+
   const digestiveComm = await prisma.community.findUnique({ where: { slug: 'digestive-health-circle' } });
   const mentalComm = await prisma.community.findUnique({ where: { slug: 'mental-wellness-mindfulness' } });
 

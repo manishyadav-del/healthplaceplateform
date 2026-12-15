@@ -17,6 +17,7 @@ import {
   Stethoscope,
   ExternalLink,
   Pill,
+  CalendarDays,
 } from 'lucide-react';
 
 export function AdminLayout({ children }) {
@@ -59,6 +60,7 @@ export function AdminLayout({ children }) {
       title: 'Navbar Content Controls',
       items: [
         { href: '/admin/communities', label: 'Communities', icon: Layers, role: ['ADMIN', 'MODERATOR'] },
+        { href: '/admin/events', label: 'Events', icon: CalendarDays, role: ['ADMIN', 'MODERATOR'] },
         { href: '/admin/posts', label: 'Community Posts', icon: MessageSquare, role: ['ADMIN', 'MODERATOR'] },
         { href: '/admin/conditions', label: 'Conditions', icon: Stethoscope, role: ['ADMIN', 'CONTENT_ADMIN'] },
         { href: '/admin/articles', label: 'Blog & Resources', icon: FileCheck, role: ['ADMIN', 'CONTENT_ADMIN'] },

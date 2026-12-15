@@ -24,7 +24,8 @@ export async function GET(request, { params }) {
       },
     });
 
-    if (!community) {
+    const isStaff = user?.role === 'ADMIN' || user?.role === 'MODERATOR';
+    if (!community || (!community.isActive && !isStaff)) {
       return NextResponse.json({ error: 'Community not found' }, { status: 404 });
     }
 

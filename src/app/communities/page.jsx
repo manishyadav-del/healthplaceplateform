@@ -9,39 +9,9 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { COMMUNITY_CATEGORIES } from '@/lib/community/safety';
-import {
-  Users,
-  Search,
-  ChevronRight,
-  HeartPulse,
-  Brain,
-  Activity,
-  Droplets,
-  Stethoscope,
-  Sparkles,
-  ThumbsUp,
-  Heart,
-  MessageSquare,
-} from 'lucide-react';
-
-const ICON_STYLES = [
-  { icon: HeartPulse, color: 'text-[#D9534F]', bg: 'bg-[#FDECEC]' },
-  { icon: Brain, color: 'text-[#E8A23A]', bg: 'bg-[#FEF5E7]' },
-  { icon: Activity, color: 'text-[#3B6E9C]', bg: 'bg-[#EBF3FA]' },
-  { icon: Sparkles, color: 'text-[#D9534F]', bg: 'bg-[#FDECEC]' },
-  { icon: Droplets, color: 'text-[#D97757]', bg: 'bg-[#FDF0EB]' },
-  { icon: Stethoscope, color: 'text-[#1D7650]', bg: 'bg-[#E8F5E9]' },
-];
-
-function getCommunityIconStyle(category, index) {
-  const cat = (category || '').toLowerCase();
-  if (cat.includes('mental') || cat.includes('wellbeing')) return ICON_STYLES[1];
-  if (cat.includes('nutrition') || cat.includes('digestive')) return ICON_STYLES[4];
-  if (cat.includes('fitness') || cat.includes('pain')) return ICON_STYLES[2];
-  if (cat.includes('cancer') || cat.includes('recovery')) return ICON_STYLES[5];
-  if (cat.includes('caregiver') || cat.includes('women')) return ICON_STYLES[3];
-  return ICON_STYLES[index % ICON_STYLES.length];
-}
+import { CommunityIcon } from '@/components/community/CommunityIcon';
+import { DEFAULT_COMMUNITY_PAGE_SETTINGS, formatMemberCount } from '@/lib/community/directory';
+import { Users, Search, ChevronRight, Heart, MessageSquare, ThumbsUp } from 'lucide-react';
 
 export default function CommunitiesDirectoryPage() {
   const router = useRouter();
@@ -53,6 +23,7 @@ export default function CommunitiesDirectoryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [joiningId, setJoiningId] = useState(null);
+  const [settings, setSettings] = useState(DEFAULT_COMMUNITY_PAGE_SETTINGS);
 
   const fetchCommunities = useCallback(async (signal) => {
     setLoading(true);
@@ -61,7 +32,7 @@ export default function CommunitiesDirectoryPage() {
       const params = new URLSearchParams();
       if (search.trim()) params.set('q', search.trim());
       if (category !== 'ALL') params.set('category', category);
-      params.set('sort', 'popular');
+      params.set('sort', 'featured');
       const res = await fetch(`/api/communities?${params.toString()}`, { signal });
       if (!res.ok) throw new Error('Unable to load communities.');
       const d = await res.json();
@@ -84,6 +55,15 @@ export default function CommunitiesDirectoryPage() {
       })
       .catch(() => {});
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/community/page-settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.settings) setSettings({ ...DEFAULT_COMMUNITY_PAGE_SETTINGS, ...d.settings });
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -117,7 +97,7 @@ export default function CommunitiesDirectoryPage() {
     }
   };
 
-  const visibleCommunities = showAll ? communities : communities.slice(0, 6);
+  const visibleCommunities = showAll ? communities : communities.slice(0, settings.initialVisibleCount);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F9F7] text-[#17251E]">
@@ -128,15 +108,18 @@ export default function CommunitiesDirectoryPage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
           <div className="md:col-span-6 space-y-4">
             <h1 className="text-3xl sm:text-4xl font-normal tracking-tight text-[#17251E]">
-              Find Your Community
+              {settings.heroTitle}
             </h1>
             <p className="text-sm sm:text-base text-[#44584D] leading-relaxed max-w-md">
-              Navigate and manage your health with confidence and solidarity. Dive into discussions, ask questions, and gain insights from others like you. Build meaningful relationships and make a difference.
+              {settings.heroSubtitle}
             </p>
           </div>
 
-          {/* Right Hexagon Network Graphic */}
+          {/* Right Hexagon Network Graphic (or admin-provided hero image) */}
           <div className="md:col-span-6 flex items-center justify-center">
+            {settings.heroImageUrl ? (
+              <img src={settings.heroImageUrl} alt="" className="max-h-[220px] w-auto object-contain" />
+            ) : (
             <div className="relative w-full max-w-[360px] h-[220px] flex items-center justify-center">
               <div
                 aria-hidden="true"
@@ -199,6 +182,7 @@ export default function CommunitiesDirectoryPage() {
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       </section>
@@ -209,7 +193,7 @@ export default function CommunitiesDirectoryPage() {
           {/* Search Heading & Input */}
           <div className="text-center space-y-4">
             <h2 className="text-lg sm:text-xl font-bold text-[#17251E]">
-              Search for a community
+              {settings.searchHeading}
             </h2>
 
             <div className="relative max-w-lg mx-auto">
@@ -217,8 +201,8 @@ export default function CommunitiesDirectoryPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Start typing to see suggestions"
-                aria-label="Search for a community"
+                placeholder={settings.searchPlaceholder}
+                aria-label={settings.searchHeading}
                 className="w-full h-11 pl-4 pr-10 text-sm bg-white border border-[#DCE5DF] rounded-lg shadow-xs text-[#17251E] placeholder-[#8A9A91] focus:outline-none focus:ring-2 focus:ring-[#124B35]/15 focus:border-[#124B35]"
               />
               <Search
@@ -228,6 +212,7 @@ export default function CommunitiesDirectoryPage() {
             </div>
 
             {/* Category Filter Pills (compact) */}
+            {settings.showCategoryFilters && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
               <button
                 type="button"
@@ -255,6 +240,7 @@ export default function CommunitiesDirectoryPage() {
                 </button>
               ))}
             </div>
+            )}
           </div>
 
           {/* 3-Column Community Cards */}
@@ -282,8 +268,7 @@ export default function CommunitiesDirectoryPage() {
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {visibleCommunities.map((comm, idx) => {
-                const { icon: IconComp, color, bg } = getCommunityIconStyle(comm.category, idx);
+              {visibleCommunities.map((comm) => {
                 return (
                   <div
                     key={comm.id}
@@ -300,9 +285,7 @@ export default function CommunitiesDirectoryPage() {
 
                     {/* Centered Icon Emblem */}
                     <div className="flex justify-center pt-1">
-                      <div className={`w-16 h-16 rounded-full ${bg} flex items-center justify-center`}>
-                        <IconComp className={`w-9 h-9 ${color}`} strokeWidth={1.6} aria-hidden="true" />
-                      </div>
+                      <CommunityIcon community={comm} size={64} />
                     </div>
 
                     {/* Title, Description & Real Member Count */}
@@ -318,9 +301,11 @@ export default function CommunitiesDirectoryPage() {
                       <p className="text-xs text-[#5E7066] line-clamp-2 leading-relaxed">
                         {comm.description}
                       </p>
-                      <p className="text-xs text-[#718078] pt-1">
-                        {comm._count?.members ?? 0} members
-                      </p>
+                      {settings.showMemberCount && (
+                        <p className="text-xs text-[#718078] pt-1">
+                          {formatMemberCount(comm._count?.members)} members
+                        </p>
+                      )}
                     </div>
 
                     {/* Pill Join / Joined Button */}
@@ -338,8 +323,8 @@ export default function CommunitiesDirectoryPage() {
                         {joiningId === comm.slug
                           ? 'Updating...'
                           : comm.isMember
-                          ? 'Joined'
-                          : 'Join'}
+                          ? settings.joinedLabel
+                          : settings.joinLabel}
                       </button>
                     </div>
                   </div>
@@ -349,14 +334,14 @@ export default function CommunitiesDirectoryPage() {
           )}
 
           {/* View All Communities Link */}
-          {!loading && communities.length > 6 && (
+          {!loading && communities.length > settings.initialVisibleCount && (
             <div className="text-center pt-1">
               <button
                 type="button"
                 onClick={() => setShowAll((prev) => !prev)}
                 className="text-xs sm:text-sm font-semibold text-[#1D7650] hover:text-[#124B35] hover:underline"
               >
-                {showAll ? 'Show fewer communities' : 'View all Communities'}
+                {showAll ? settings.showFewerLabel : settings.viewAllLabel}
               </button>
             </div>
           )}
@@ -364,14 +349,14 @@ export default function CommunitiesDirectoryPage() {
           {/* Divider + Bottom CTA */}
           <div className="pt-6 border-t border-[#E5ECE7] text-center space-y-4">
             <p className="text-sm sm:text-base text-[#17251E]">
-              Personalize your health journey with supportive peer connections on HealthHub
+              {settings.ctaText}
             </p>
             <div>
               <Link
-                href={user ? '/community/feed' : '/register'}
+                href={user ? settings.ctaMemberButtonHref : settings.ctaButtonHref}
                 className="inline-flex items-center justify-center px-7 py-2.5 rounded-full text-sm font-semibold bg-[#124B35] hover:bg-[#0D3827] text-white transition-colors"
               >
-                {user ? 'Open Community Feed' : 'Join now'}
+                {user ? settings.ctaMemberButtonLabel : settings.ctaButtonLabel}
               </Link>
             </div>
           </div>

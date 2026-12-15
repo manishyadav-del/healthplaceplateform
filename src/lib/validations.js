@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BEVERAGE_TYPE_VALUES } from './hydrationCalc.js';
 import { SLEEP_QUALITY_VALUES, SLEEP_RECORD_TYPES } from './sleepCalc.js';
+import { COMMUNITY_ACCENT_KEYS, isSafeUrl } from './community/directory.js';
 
 export const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(50),
@@ -161,6 +162,47 @@ export const communitySchema = z.object({
   rules: z.string().max(2000).optional().nullable(),
   icon: z.string().optional().nullable(),
   isPrivate: z.boolean().default(false),
+});
+
+const urlField = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => !v || isSafeUrl(v), 'Must be an http(s) URL or a site path starting with /');
+
+export const communityPageSettingSchema = z.object({
+  heroTitle: z.string().trim().min(1).max(120),
+  heroSubtitle: z.string().trim().min(1).max(600),
+  heroImageUrl: urlField.optional().nullable(),
+  searchHeading: z.string().trim().min(1).max(120),
+  searchPlaceholder: z.string().trim().min(1).max(120),
+  showCategoryFilters: z.boolean(),
+  showMemberCount: z.boolean(),
+  initialVisibleCount: z.number().int().min(1).max(60),
+  joinLabel: z.string().trim().min(1).max(30),
+  joinedLabel: z.string().trim().min(1).max(30),
+  viewAllLabel: z.string().trim().min(1).max(60),
+  showFewerLabel: z.string().trim().min(1).max(60),
+  ctaText: z.string().trim().min(1).max(300),
+  ctaButtonLabel: z.string().trim().min(1).max(40),
+  ctaButtonHref: urlField.pipe(z.string().min(1)),
+  ctaMemberButtonLabel: z.string().trim().min(1).max(40),
+  ctaMemberButtonHref: urlField.pipe(z.string().min(1)),
+});
+
+export const adminCommunitySchema = z.object({
+  name: z.string().trim().min(3).max(100),
+  slug: z.string().trim().min(3).max(100).optional().or(z.literal('')),
+  description: z.string().trim().min(10).max(1000),
+  category: z.string().trim().min(2).max(50),
+  rules: z.string().max(2000).optional().nullable(),
+  icon: z.string().max(80).optional().nullable(),
+  iconUrl: urlField.optional().nullable(),
+  accentColor: z.enum(COMMUNITY_ACCENT_KEYS).default('green'),
+  isPrivate: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+  isFeatured: z.boolean().default(false),
+  displayOrder: z.number().int().min(0).max(10000).default(0),
 });
 
 export const MEASUREMENT_TYPES_LIST = [

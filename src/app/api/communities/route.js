@@ -1,7 +1,7 @@
 import { withMonitoring } from '@/lib/monitoring/instrument';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
-import { getSessionUser, hasRole } from '@/lib/auth';
+import { getSessionUser } from '@/lib/auth';
 import { communitySchema } from '@/lib/validations';
 import { slugify } from '@/lib/utils';
 import { logAuditEvent } from '@/lib/audit';
@@ -18,7 +18,7 @@ async function handleGET(request) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10) || 50));
     const skip = (page - 1) * limit;
 
-    const where = {};
+    const where = { isActive: true };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
@@ -40,6 +40,9 @@ async function handleGET(request) {
     let orderBy = { name: 'asc' };
     if (sort === 'recent') {
       orderBy = { updatedAt: 'desc' };
+    } else if (sort === 'featured') {
+      // Admin-controlled ordering: featured first, then manual display order.
+      orderBy = [{ isFeatured: 'desc' }, { displayOrder: 'asc' }, { name: 'asc' }];
     }
 
     const [communities, total] = await Promise.all([

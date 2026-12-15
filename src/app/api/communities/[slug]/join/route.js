@@ -10,10 +10,10 @@ export async function POST(request, { params }) {
     const { slug } = await params;
     const community = await prisma.community.findUnique({
       where: { slug },
-      select: { id: true, name: true },
+      select: { id: true, name: true, isActive: true },
     });
 
-    if (!community) return NextResponse.json({ error: 'Community not found' }, { status: 404 });
+    if (!community || !community.isActive) return NextResponse.json({ error: 'Community not found' }, { status: 404 });
 
     const existing = await prisma.communityMember.findUnique({
       where: {
